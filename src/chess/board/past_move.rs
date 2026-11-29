@@ -37,7 +37,12 @@ impl PastMove {
     }
 
     #[inline(always)]
-    pub fn from(&self) -> Square {
+    pub const fn mv(&self) -> Move {
+        Move(self as u16)
+    }
+    
+    #[inline(always)]
+    pub const fn from(&self) -> Square {
         Square::from_index(((self.0 >> 6) & 0x3F) as u8)
     }
 
