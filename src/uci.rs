@@ -125,7 +125,6 @@ pub enum GoError {
     InvalidBinc(String),
     InvalidDepth(String),
     InvalidNodes(String),
-    I
 }
 
 #[derive(Debug)]
@@ -148,6 +147,7 @@ pub enum UciCommand {
     Position(Board),
     Go(GoArgs),
     Stop,
+    Quit,
 }
 
 #[derive(Debug)]
@@ -338,6 +338,10 @@ impl FromStr for UciCommand {
                     nodes,
                     infinite,
                 }))
+            }
+            "stop" => {
+                check_num_args!(cmd, args, 0);
+                Ok(Cmd::Stop)
             }
             _ => Err(E::UnrecognizedCommand(cmd.to_string())),
         }

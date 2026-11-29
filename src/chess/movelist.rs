@@ -113,6 +113,11 @@ impl MoveList {
         Some(self.0.pop()?.mv)
     }
 
+    #[inline(always)]
+    pub fn get_move(&self, idx: usize) -> Option<Move> {
+        Some(self.0.get(idx)?.mv)
+    }
+    
     pub fn score_with<F>(&mut self, mut scorer: F) 
     where 
         F: FnMut(&Move) -> i32 

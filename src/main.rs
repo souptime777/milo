@@ -1,9 +1,6 @@
+mod uci_loop;
 
-use milo_core::uci::{UciOption, UciOptionType};
+use uci_loop::uci_loop;
 fn main() {
-    let option = UciOption::new(
-        "Nullmove",
-        UciOptionType::Check {default: true},
-    );
-    println!("{}", option);
+    let _ = uci_loop();
 }
