@@ -159,8 +159,8 @@ impl Board {
         debug_assert_eq!(
             self.hash(),
             self.compute_full_hash(),
-            "Hash mismatch AFTER unmake_move({:?})",
-            p_mv
+            "Hash mismatch AFTER unmake_move({})",
+            p_mv.mv()
         );
     }
 }
