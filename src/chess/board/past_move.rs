@@ -40,7 +40,7 @@ impl PastMove {
 
     #[inline(always)]
     pub const fn mv(&self) -> Move {
-        Move(self as u16)
+        Move(self.0 as u16)
     }
     
     #[inline(always)]
