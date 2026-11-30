@@ -256,7 +256,7 @@ impl ZobristState {
     }
 
     /// Run the XOR operation on relevant bb, updating hash and mailbox.
-    /// #[inline(always)]
+    #[inline(always)]
     pub fn xor_square(&mut self, piece: Piece, square: Square) {
         // debug check, no release overhead.
         debug_assert!(
@@ -266,7 +266,6 @@ impl ZobristState {
             self.mailbox[square as usize],
             piece
         );
-        
 
         let square_bb = square.bitboard();
         self.piece_bitboards[piece as usize] ^= square_bb;

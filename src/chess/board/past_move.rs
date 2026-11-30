@@ -14,6 +14,8 @@ use crate::*;
 #[repr(transparent)]
 pub struct PastMove(u64);
 
+const _: () = assert!(std::mem::size_of::<PastMove>() == 8);
+
 impl PastMove {
     #[inline(always)]
     pub fn new(
