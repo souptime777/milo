@@ -1,6 +1,6 @@
 mod fen;
 mod make_unmake;
-mod movegen;
+pub mod movegen;
 mod past_move;
 mod zobrist_state;
 

@@ -2,6 +2,7 @@ pub mod chess;
 pub mod uci;
 
 pub use chess::{
+    board::movegen::{MoveReceiver, GenType},
     bitboard::*,
     board::*,
     color::*,

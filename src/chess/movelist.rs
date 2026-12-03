@@ -1,4 +1,5 @@
 use std::{fmt::Display, ops::{Deref, DerefMut}, slice};
+use crate::MoveReceiver;
 
 use crate::*;
 use arrayvec::ArrayVec;
@@ -21,6 +22,13 @@ impl ScoredMove {
 
 #[derive(Clone, Debug)]
 pub struct MoveList(ArrayVec<ScoredMove, MAX_MOVES_PER_POSITION>);
+
+impl MoveReceiver for MoveList {
+    #[inline(always)]
+    fn push(&mut self, mv: Move) {
+        self.push_move(mv);
+    }
+}
 
 impl Default for MoveList {
     #[inline(always)]

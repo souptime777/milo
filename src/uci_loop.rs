@@ -30,7 +30,7 @@ pub fn uci_loop() -> io::Result<()> {
             }
             Ok(UciCommand::Go(_)) => {
                 let mut moves = MoveList::new();
-                board.generate_moves_into(&mut moves);
+                board.generate_moves::<{GenType::All as u8}>(&mut moves);
                 let len = moves.len();
 
                 let rand = random_range(0..len);
