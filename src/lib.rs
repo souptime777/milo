@@ -4,6 +4,7 @@ pub mod uci;
 pub use chess::{
     bitboard::*,
     board::*,
+    board::movegen::GenType,
     color::*,
     file::*,
     piece::*,

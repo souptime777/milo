@@ -120,10 +120,10 @@ impl MoveList {
     
     pub fn score_with<F>(&mut self, mut scorer: F) 
     where 
-        F: FnMut(&Move) -> i32 
+        F: FnMut(Move) -> i32 
     {
         for scored_move in self.0.iter_mut() {
-            scored_move.score = scorer(&scored_move.mv)
+            scored_move.score = scorer(scored_move.mv)
         }
     }
 
