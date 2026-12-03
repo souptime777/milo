@@ -5,6 +5,7 @@ pub use chess::{
     board::movegen::{MoveReceiver, GenType},
     bitboard::*,
     board::*,
+    board::movegen::GenType,
     color::*,
     file::*,
     piece::*,

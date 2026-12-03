@@ -9,12 +9,19 @@ pub fn nps_test(depth: u8) -> f64 {
 }
 pub fn perft(board: &mut Board, depth: u8) -> u64 {
     let mut nodes = 0;
-    let mut moves = MoveList::new();
-    board.generate_moves::<{GenType::All as u8}>(&mut moves);
 
     if depth == 1 {
-        return moves.len() as u64;
+        let mut len = 0;
+        board.generate_moves::<{GenType::All as u8}>(|_| {
+            len += 1;
+        });
+        return len;
     }
+
+    let mut moves = MoveList::new();
+    board.generate_moves::<{GenType::All as u8}>(|mv| {
+        moves.push_move(mv);
+    });
 
     for mv in moves {
         board.make_move(mv);
@@ -26,12 +33,15 @@ pub fn perft(board: &mut Board, depth: u8) -> u64 {
 }
 
 pub fn full_perft(board: &mut Board, depth: u8) -> u64 {
-    if depth == 0 {
-        return 1
-    }
     let mut nodes = 0;
+
+    if depth == 0 {
+        return 1;
+    }
     let mut moves = MoveList::new();
-    board.generate_moves::<{GenType::All as u8}>(&mut moves);
+    board.generate_moves::<{GenType::All as u8}>(|mv| {
+        moves.push_move(mv);
+    });
 
     for mv in moves {
         board.make_move(mv);

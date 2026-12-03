@@ -1,16 +1,15 @@
 mod fen;
-mod make_unmake;
+mod make_move;
 pub mod movegen;
-mod past_move;
 mod zobrist_state;
 
 use crate::*;
 use config::{HALFMOVE_RULE, MAX_SEARCH_PLIES};
 use std::{fmt};
 use movegen::*;
+use make_move::PastMove;
 use arrayvec::ArrayVec;
 
-pub use past_move::PastMove;
 pub use zobrist_state::*;
 pub use movegen::MoveList;
 pub use fen::FenParseError;

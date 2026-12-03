@@ -14,10 +14,6 @@ pub enum GenType {
     Quiets = 2,
 }
 
-pub trait MoveReceiver {
-    fn push(&mut self, mv: Move);
-}
-
 impl Board {
     /// Gets a bitboard of the locations of attacking pieces
     pub fn attackers_to(&self, sq: Square, enemy_color: Color) -> Bitboard {
@@ -69,8 +65,9 @@ impl Board {
     }
 
     fn add_pawn_moves<
-        const IN_CHECK: bool, const GEN_TYPE: u8
-    >(&self, receiver: &mut impl MoveReceiver) {
+        const IN_CHECK: bool, const GEN_TYPE: u8, F
+    >(&self, mut callback: F)
+    where F: FnMut(Move), {
         let color = self.side_to_move();
         let piece = Piece::new(PieceType::Pawn, color);
         let pieces = self.piece_bitboard(piece);
@@ -89,7 +86,7 @@ impl Board {
                 let to_squares = get_pawn_attacks(piece, color) & targets;
 
                 for to in to_squares {
-                    receiver.push(Move::new(piece, to, MoveFlag::Capture));
+                    callback(Move::new(piece, to, MoveFlag::Capture))
                 }
 
             }
@@ -103,7 +100,7 @@ impl Board {
                     } else {
                         MoveFlag::Quiet
                     };
-                    receiver.push(Move::new(piece, to, flag));
+                    callback(Move::new(piece, to, flag));
                 }
             }
         }
@@ -116,10 +113,10 @@ impl Board {
                 let to_squares = get_pawn_attacks(piece, color) & targets;
 
                 for to in to_squares {
-                    receiver.push(Move::new(piece, to, MoveFlag::KnightPromoCapture));
-                    receiver.push(Move::new(piece, to, MoveFlag::BishopPromoCapture));
-                    receiver.push(Move::new(piece, to, MoveFlag::RookPromoCapture));
-                    receiver.push(Move::new(piece, to, MoveFlag::QueenPromoCapture));
+                    callback(Move::new(piece, to, MoveFlag::KnightPromoCapture));
+                    callback(Move::new(piece, to, MoveFlag::BishopPromoCapture));
+                    callback(Move::new(piece, to, MoveFlag::RookPromoCapture));
+                    callback(Move::new(piece, to, MoveFlag::QueenPromoCapture));
                     
                 }
 
@@ -129,10 +126,10 @@ impl Board {
                 let targets = targets & !their_pieces;
                 let to_squares = get_pawn_quiets(piece, color, blockers) & targets;
                 for to in to_squares {
-                    receiver.push(Move::new(piece, to, MoveFlag::KnightPromo));
-                    receiver.push(Move::new(piece, to, MoveFlag::BishopPromo));
-                    receiver.push(Move::new(piece, to, MoveFlag::RookPromo));
-                    receiver.push(Move::new(piece, to, MoveFlag::QueenPromo));
+                    callback(Move::new(piece, to, MoveFlag::KnightPromo));
+                    callback(Move::new(piece, to, MoveFlag::BishopPromo));
+                    callback(Move::new(piece, to, MoveFlag::RookPromo));
+                    callback(Move::new(piece, to, MoveFlag::QueenPromo));
                 }
             }
         }
@@ -147,7 +144,7 @@ impl Board {
                     let to_squares = get_pawn_attacks(piece, color) & their_pieces & targets;
 
                     for to in to_squares {
-                        receiver.push(Move::new(piece, to, MoveFlag::Capture));
+                        callback(Move::new(piece, to, MoveFlag::Capture));
                     }
 
                 }
@@ -160,7 +157,7 @@ impl Board {
                         } else {
                             MoveFlag::Quiet
                         };
-                        receiver.push(Move::new(piece, to, flag));
+                        callback(Move::new(piece, to, flag));
                     }
                 }
             }
@@ -172,10 +169,10 @@ impl Board {
                     let to_squares = get_pawn_attacks(piece, color) & their_pieces & targets;
 
                     for to in to_squares {
-                        receiver.push(Move::new(piece, to, MoveFlag::KnightPromoCapture));
-                        receiver.push(Move::new(piece, to, MoveFlag::BishopPromoCapture));
-                        receiver.push(Move::new(piece, to, MoveFlag::RookPromoCapture));
-                        receiver.push(Move::new(piece, to, MoveFlag::QueenPromoCapture));
+                        callback(Move::new(piece, to, MoveFlag::KnightPromoCapture));
+                        callback(Move::new(piece, to, MoveFlag::BishopPromoCapture));
+                        callback(Move::new(piece, to, MoveFlag::RookPromoCapture));
+                        callback(Move::new(piece, to, MoveFlag::QueenPromoCapture));
                     }
 
                 }
@@ -183,10 +180,10 @@ impl Board {
                 || GEN_TYPE == GenType::All as u8 {
                     let to_squares = get_pawn_quiets(piece, color, blockers) & targets;
                     for to in to_squares {
-                        receiver.push(Move::new(piece, to, MoveFlag::KnightPromo));
-                        receiver.push(Move::new(piece, to, MoveFlag::BishopPromo));
-                        receiver.push(Move::new(piece, to, MoveFlag::RookPromo));
-                        receiver.push(Move::new(piece, to, MoveFlag::QueenPromo));
+                        callback(Move::new(piece, to, MoveFlag::KnightPromo));
+                        callback(Move::new(piece, to, MoveFlag::BishopPromo));
+                        callback(Move::new(piece, to, MoveFlag::RookPromo));
+                        callback(Move::new(piece, to, MoveFlag::QueenPromo));
                     }
                 }
             }
@@ -230,15 +227,16 @@ impl Board {
                     continue;
                 };
 
-                receiver.push(Move::new(piece, dest, MoveFlag::EnPassant));
+                callback(Move::new(piece, dest, MoveFlag::EnPassant));
             }
         }
     }
 
     #[inline(always)]
     fn add_knight_moves<
-        const IN_CHECK: bool, const GEN_TYPE: u8
-    >(&self, receiver: &mut impl MoveReceiver) {
+        const IN_CHECK: bool, const GEN_TYPE: u8, F
+    >(&self, mut callback: F)
+    where F: FnMut(Move), {
         let color = self.side_to_move();
         let piece = Piece::new(PieceType::Knight, color);
         let pieces = self.piece_bitboard(piece);
@@ -260,14 +258,15 @@ impl Board {
                 };
 
                 let mv = Move::new(piece, to, flag);
-                receiver.push(mv);
+                callback(mv);
             }
         }
     }
     #[inline]
     fn add_bishop_moves<
-        const IN_CHECK: bool, const GEN_TYPE: u8
-    >(&self, receiver: &mut impl MoveReceiver) {
+        const IN_CHECK: bool, const GEN_TYPE: u8, F
+    >(&self, mut callback: F)
+    where F: FnMut(Move), {
         let color = self.side_to_move();
         let piece = Piece::new(PieceType::Bishop, color);
         let pieces = self.piece_bitboard(piece);
@@ -290,7 +289,7 @@ impl Board {
                 } else {
                     MoveFlag::Quiet
                 };
-                receiver.push(Move::new(piece, to, flag));
+                callback(Move::new(piece, to, flag));
             }
         }
 
@@ -310,15 +309,16 @@ impl Board {
                     } else {
                         MoveFlag::Quiet
                     };
-                    receiver.push(Move::new(piece, to, flag));
+                    callback(Move::new(piece, to, flag));
                 }
             }
         }
     }
     #[inline]
     fn add_rook_moves<
-        const IN_CHECK: bool, const GEN_TYPE: u8
-    >(&self, receiver: &mut impl MoveReceiver) {
+        const IN_CHECK: bool, const GEN_TYPE: u8, F
+    >(&self, mut callback: F)
+    where F: FnMut(Move), {
         let color = self.side_to_move();
         let piece = Piece::new(PieceType::Rook, color);
         let pieces = self.piece_bitboard(piece);
@@ -341,7 +341,7 @@ impl Board {
                 } else {
                     MoveFlag::Quiet
                 };
-                receiver.push(Move::new(piece, to, flag));
+                callback(Move::new(piece, to, flag));
             }
         }
 
@@ -361,15 +361,16 @@ impl Board {
                     } else {
                         MoveFlag::Quiet
                     };
-                    receiver.push(Move::new(piece, to, flag));
+                    callback(Move::new(piece, to, flag));
                 }
             }
         }
     }
     #[inline]
     fn add_queen_moves<
-        const IN_CHECK: bool, const GEN_TYPE: u8
-    >(&self, receiver: &mut impl MoveReceiver) {
+        const IN_CHECK: bool, const GEN_TYPE: u8, F
+    >(&self, mut callback: F)
+    where F: FnMut(Move), {
         let color = self.side_to_move();
         let piece = Piece::new(PieceType::Queen, color);
         let pieces = self.piece_bitboard(piece);
@@ -392,7 +393,7 @@ impl Board {
                 } else {
                     MoveFlag::Quiet
                 };
-                receiver.push(Move::new(piece, to, flag));
+                callback(Move::new(piece, to, flag));
             }
         }
 
@@ -412,7 +413,7 @@ impl Board {
                     } else {
                         MoveFlag::Quiet
                     };
-                    receiver.push(Move::new(piece, to, flag));
+                    callback(Move::new(piece, to, flag));
                 }
             }
         }
@@ -470,8 +471,9 @@ impl Board {
     }
     #[inline]
     fn add_king_moves<
-        const IN_CHECK: bool, const GEN_TYPE: u8
-    >(&self, receiver: &mut impl MoveReceiver) {
+        const IN_CHECK: bool, const GEN_TYPE: u8, F
+    >(&self, mut callback: F)
+    where F: FnMut(Move), {
         let color = self.side_to_move();
         let our_king = self.king_square(color);
         let our_pieces = self.color_bitboard(color);
@@ -496,7 +498,7 @@ impl Board {
                     MoveFlag::Quiet
                 };
                 
-                receiver.push(Move::new(our_king, to, flag));
+                callback(Move::new(our_king, to, flag));
             }
         }
         let rights = self.castling_rights();
@@ -509,7 +511,7 @@ impl Board {
                 let rook = File::H;
                 let king_dest = File::G;
                 if self.can_castle(rook, king_dest) {
-                    receiver.push(Move::new(
+                    callback(Move::new(
                         our_king,
                         Square::new(king_dest, back_rank), 
                         MoveFlag::KingCastle,
@@ -520,7 +522,7 @@ impl Board {
                 let rook = File::A;
                 let king_dest = File::C;
                 if self.can_castle(rook, king_dest) {
-                    receiver.push(Move::new(
+                    callback(Move::new(
                         our_king,
                         Square::new(king_dest, back_rank), 
                         MoveFlag::QueenCastle,
@@ -531,27 +533,34 @@ impl Board {
     }
 
     fn add_all_moves<
-        const IN_CHECK: bool, const GEN_TYPE: u8
-    >(&self, receiver: &mut impl MoveReceiver) {
-        self.add_pawn_moves::<IN_CHECK, GEN_TYPE>(receiver);
-        self.add_knight_moves::<IN_CHECK, GEN_TYPE>(receiver);
-        self.add_bishop_moves::<IN_CHECK, GEN_TYPE>(receiver);
-        self.add_rook_moves::<IN_CHECK, GEN_TYPE>(receiver);
-        self.add_queen_moves::<IN_CHECK, GEN_TYPE>(receiver);
-        self.add_king_moves::<IN_CHECK, GEN_TYPE>(receiver);
+        const IN_CHECK: bool, const GEN_TYPE: u8, F
+    >(&self, mut callback: F)
+    where F: FnMut(Move), {
+        self.add_pawn_moves::<IN_CHECK, GEN_TYPE, _>(&mut callback);
+        self.add_knight_moves::<IN_CHECK, GEN_TYPE, _>(&mut callback);
+        self.add_bishop_moves::<IN_CHECK, GEN_TYPE, _>(&mut callback);
+        self.add_rook_moves::<IN_CHECK, GEN_TYPE, _>(&mut callback);
+        self.add_queen_moves::<IN_CHECK, GEN_TYPE, _>(&mut callback);
+        self.add_king_moves::<IN_CHECK, GEN_TYPE, _>(&mut callback);
     }
 
     /// Generate legal moves with a [GenType] into a Movelist
-    #[inline(always)]
     pub fn generate_moves<
-        const GEN_TYPE: u8
-    >(&self, receiver: &mut impl MoveReceiver) {
+        const GEN_TYPE: u8,
+    >(&self, mut callback: impl FnMut(Move)) {
 
         match self.checkers().len() {
-            0 => self.add_all_moves::<false, GEN_TYPE>(receiver),
-            1 => self.add_all_moves::<true, GEN_TYPE>(receiver),
-            2 => self.add_king_moves::<true, GEN_TYPE>(receiver),
+            0 => self.add_all_moves::<false, GEN_TYPE, _>(&mut callback),
+            1 => self.add_all_moves::<true, GEN_TYPE, _>(&mut callback),
+            2 => self.add_king_moves::<true, GEN_TYPE, _>(&mut callback),
             _ => unreachable!("more than 2 checkers")
         }
+    }
+
+
+
+    /// Check that a move is legal for a certain position.
+    pub fn is_legal(&self, mv: Move) -> bool {
+        todo!();
     }
 }

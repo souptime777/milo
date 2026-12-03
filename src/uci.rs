@@ -47,7 +47,9 @@ impl UciMove {
     /// Resolve a parsed UCI move to a Move struct applicable to a board.
     pub fn resolve(self, board: &Board) -> Result<Move, &'static str> {
         let mut legals = MoveList::new();
-        board.generate_moves::<{GenType::All as u8}>(&mut legals);
+        board.generate_moves::<{GenType::All as u8}>(|mv| {
+            legals.push_move(mv);
+        });
 
         for legal in legals {
             if legal.from() == self.from
