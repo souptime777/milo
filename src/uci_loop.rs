@@ -1,6 +1,8 @@
+use crate::movepicker::{MovePicker, SearchMovePicker};
+use milo_core::chess::uci::*;
+use milo_core::*;
 use std::io::{self, BufRead};
-use milo_core::{*, uci::*};
-use rand::random_range;
+
 pub fn uci_loop() -> io::Result<()> {
     let mut board = Board::default();
 
@@ -29,13 +31,8 @@ pub fn uci_loop() -> io::Result<()> {
                 board = pos;
             }
             Ok(UciCommand::Go(_)) => {
-                let mut moves = MoveList::new();
-                board.generate_moves::<{GenType::All as u8}>(|mv| {
-                    moves.push_move(mv);
-                });
-
-                let rand = random_range(0..moves.len());
-                println!("bestmove {}", moves.get_move(rand).unwrap());
+                let mut picker = SearchMovePicker::new(&board, None);
+                println!("{}", UciBestMove::new(picker.next().expect("no legal moves")));
             }
             _ => continue,
 

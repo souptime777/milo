@@ -94,6 +94,12 @@ pub struct ColorRights {
     pub queenside: bool,
 }
 
+impl ColorRights {
+    pub fn any(&self) -> bool {
+        self.kingside || self.queenside
+    }
+}
+
 #[derive(Debug)]
 pub struct ZobristConstants {
     pieces: [[u64; 64]; 12],

@@ -1,18 +1,16 @@
 pub mod chess;
-pub mod uci;
 
 pub use chess::{
-    board::movegen::{MoveReceiver, GenType},
     bitboard::*,
-    board::*,
     board::movegen::GenType,
+    board::*,
     color::*,
     file::*,
+    movegen_perft,
     piece::*,
     r#move::*,
     rank::*,
     square::*,
-    perft,
 };
 
 pub mod config {

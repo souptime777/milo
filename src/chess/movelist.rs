@@ -1,5 +1,4 @@
 use std::{fmt::Display, ops::{Deref, DerefMut}, slice};
-use crate::MoveReceiver;
 
 use crate::*;
 use arrayvec::ArrayVec;
@@ -22,13 +21,6 @@ impl ScoredMove {
 
 #[derive(Clone, Debug)]
 pub struct MoveList(ArrayVec<ScoredMove, MAX_MOVES_PER_POSITION>);
-
-impl MoveReceiver for MoveList {
-    #[inline(always)]
-    fn push(&mut self, mv: Move) {
-        self.push_move(mv);
-    }
-}
 
 impl Default for MoveList {
     #[inline(always)]
@@ -56,6 +48,25 @@ impl IntoIterator for MoveList {
     }
 }
 
+impl FromIterator<Move> for MoveList {
+    fn from_iter<I: IntoIterator<Item = Move>>(iter: I) -> Self {
+        let mut list = MoveList::new();
+        for mv in iter {
+            list.push_move(mv);
+        }
+        list
+    }
+}
+impl FromIterator<ScoredMove> for MoveList {
+    fn from_iter<I: IntoIterator<Item = ScoredMove>>(iter: I) -> Self {
+        let mut list = MoveList::new();
+        for mv in iter {
+            list.push(mv);
+        }
+        list
+    }
+}
+
 impl Deref for MoveList {
     type Target = [ScoredMove];
 
@@ -74,8 +85,11 @@ impl DerefMut for MoveList {
 
 impl Display for MoveList {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        for scored_move in self.iter() {
-            writeln!(f, "{} {} ", scored_move.mv, scored_move.score)?;
+        let mut clone = self.clone();
+        clone.sort_by_key(|s| s.score);
+
+        for scored_mv in clone.iter() {
+            writeln!(f, "{} {} ", scored_mv.mv, scored_mv.score)?;
         }
         Ok(())
     }
@@ -107,13 +121,19 @@ impl MoveList {
     }
 
     #[inline(always)]
-    pub fn pop_best(&mut self) -> Option<Move> {
-        let (max_idx, _) = self.0
+    pub fn best_idx(&self) -> Option<usize> {
+        let (best_idx, _) = self.0
             .iter()
             .enumerate()
             .max_by_key(|(_, scored_move)| scored_move.score)?;
+        Some(best_idx)
+    }
 
-        Some(self.0.swap_remove(max_idx).mv)
+    #[inline(always)]
+    pub fn pop_best(&mut self) -> Option<Move> {
+        let best_idx = self.best_idx()?;
+
+        Some(self.0.swap_remove(best_idx).mv)
     }
 
     #[inline(always)]
@@ -126,7 +146,7 @@ impl MoveList {
         Some(self.0.get(idx)?.mv)
     }
     
-    pub fn score_with<F>(&mut self, mut scorer: F) 
+    pub fn score_with<F>(&mut self, mut scorer: F)
     where 
         F: FnMut(Move) -> i32 
     {

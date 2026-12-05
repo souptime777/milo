@@ -10,7 +10,7 @@ impl<'a> BatchedAtomicCounter<'a> {
     pub const fn new(global: &'a AtomicU64) -> Self {
         Self { buffer: 0, global }
     }
-    #[inline]
+    #[inline(always)]
     pub fn increment(&mut self) {
         self.buffer += 1;
         if self.buffer >= Self::FLUSH_THRESHOLD {
@@ -18,12 +18,12 @@ impl<'a> BatchedAtomicCounter<'a> {
         }
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn just_flushed(&self) -> bool {
         self.buffer == 0
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn flush(&mut self) {
         self.global.fetch_add(Self::FLUSH_THRESHOLD, std::sync::atomic::Ordering::Relaxed);
         self.buffer = 0;

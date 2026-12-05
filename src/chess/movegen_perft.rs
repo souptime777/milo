@@ -1,5 +1,7 @@
 use std::time::Instant;
 use crate::*;
+use crate::movegen::gen_type::All;
+
 pub fn nps_test(depth: u8) -> f64 {
     let mut board = Board::default();
     let start = Instant::now();
@@ -12,14 +14,14 @@ pub fn perft(board: &mut Board, depth: u8) -> u64 {
 
     if depth == 1 {
         let mut len = 0;
-        board.generate_moves::<{GenType::All as u8}>(|_| {
+        board.generate_moves::<All>(|_| {
             len += 1;
         });
         return len;
     }
 
     let mut moves = MoveList::new();
-    board.generate_moves::<{GenType::All as u8}>(|mv| {
+    board.generate_moves::<All>(|mv| {
         moves.push_move(mv);
     });
 
@@ -39,7 +41,7 @@ pub fn full_perft(board: &mut Board, depth: u8) -> u64 {
         return 1;
     }
     let mut moves = MoveList::new();
-    board.generate_moves::<{GenType::All as u8}>(|mv| {
+    board.generate_moves::<All>(|mv| {
         moves.push_move(mv);
     });
 

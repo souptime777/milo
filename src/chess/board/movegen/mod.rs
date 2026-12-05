@@ -6,12 +6,37 @@ use crate::*;
 pub use crate::chess::movelist::*;
 pub use moves::*;
 
-#[repr(u8)]
-#[derive(Debug)]
-pub enum GenType {
-    All = 0,
-    Captures = 1,
-    Quiets = 2,
+
+
+pub trait GenType {
+    const QUIETS: bool;
+    const CAPTURES: bool;
+
+    // Promotion Flags
+    const SKIP_PROMO: bool = false;
+    const ALWAYS_INCLUDE_PROMO: bool = false;
+    const QUEEN_PROMO: bool = true;
+    const UNDER_PROMO: bool = true;
+}
+
+pub mod gen_type {
+    use crate::GenType;
+
+    pub struct All;
+    impl GenType for All {
+        const QUIETS: bool = true;
+        const CAPTURES: bool = true;
+    }
+    pub struct Captures;
+    impl GenType for Captures {
+        const QUIETS: bool = false;
+        const CAPTURES: bool = true;
+    }
+    pub struct Quiets;
+    impl GenType for Quiets {
+        const QUIETS: bool = true;
+        const CAPTURES: bool = false;
+    }
 }
 
 impl Board {
@@ -42,7 +67,7 @@ impl Board {
         attackers
     }
     #[inline(always)]
-    fn target_squares<const IN_CHECK: bool, const GEN_TYPE: u8>(&self) -> Bitboard {
+    fn target_squares<const IN_CHECK: bool, T: GenType>(&self) -> Bitboard {
         let color = self.side_to_move();
 
         let targets = if IN_CHECK {
@@ -53,19 +78,19 @@ impl Board {
             Bitboard::FULL
         };
 
-        let gen_type_mask = if GEN_TYPE == GenType::Captures as u8 {
-            self.color_bitboard(!color)
-        } else if GEN_TYPE == GenType::Quiets as u8 {
-            !self.occupancy()
-        } else {
-            !self.color_bitboard(color)
-        };
+        let mut gen_type_mask = Bitboard::EMPTY;
+        if T::CAPTURES {
+            gen_type_mask |= self.color_bitboard(!color);
+        }
+        if T::QUIETS {
+            gen_type_mask |= !self.occupancy();
+        }
 
         targets & gen_type_mask
     }
 
     fn add_pawn_moves<
-        const IN_CHECK: bool, const GEN_TYPE: u8, F
+        const IN_CHECK: bool, T: GenType, F
     >(&self, mut callback: F)
     where F: FnMut(Move), {
         let color = self.side_to_move();
@@ -75,13 +100,12 @@ impl Board {
         let their_pieces = self.color_bitboard(!color);
         let pinned = self.pinned;
         let blockers = self.occupancy();
-        let targets = self.target_squares::<IN_CHECK, GEN_TYPE>();
+        let targets = self.target_squares::<IN_CHECK, T>();
         let our_seventh = Rank::Seventh.from_perspective(color).bitboard();
 
         // Generate non-promotions for non-pinned pawns
         for piece in pieces & !pinned & !our_seventh {
-            if GEN_TYPE == GenType::Captures as u8
-            || GEN_TYPE == GenType::All as u8 {
+            if T::CAPTURES {
                 let targets = targets & their_pieces;
                 let to_squares = get_pawn_attacks(piece, color) & targets;
 
@@ -90,8 +114,7 @@ impl Board {
                 }
 
             }
-            if GEN_TYPE == GenType::Quiets as u8 
-            || GEN_TYPE == GenType::All as u8 {
+            if T::QUIETS {
                 let targets = targets & !their_pieces;
                 let to_squares = get_pawn_quiets(piece, color, blockers) & targets;
                 for to in to_squares {
@@ -106,30 +129,36 @@ impl Board {
         }
 
         // Generate promotions for non-pinned pawns
-        for piece in pieces & !pinned & our_seventh {
-            if GEN_TYPE == GenType::Captures as u8
-            || GEN_TYPE == GenType::All as u8 {
-                let targets = targets & their_pieces;
-                let to_squares = get_pawn_attacks(piece, color) & targets;
-
-                for to in to_squares {
-                    callback(Move::new(piece, to, MoveFlag::KnightPromoCapture));
-                    callback(Move::new(piece, to, MoveFlag::BishopPromoCapture));
-                    callback(Move::new(piece, to, MoveFlag::RookPromoCapture));
-                    callback(Move::new(piece, to, MoveFlag::QueenPromoCapture));
-                    
+        if !T::SKIP_PROMO {
+            for piece in pieces & !pinned & our_seventh {
+                if T::CAPTURES || T::ALWAYS_INCLUDE_PROMO {
+                    let targets = targets & their_pieces;
+                    let to_squares = get_pawn_attacks(piece, color) & targets;
+                    for to in to_squares {
+                        if T::QUEEN_PROMO {
+                            callback(Move::new(piece, to, MoveFlag::QueenPromoCapture));
+                        }
+                        if T::UNDER_PROMO {
+                            callback(Move::new(piece, to, MoveFlag::KnightPromoCapture));
+                            callback(Move::new(piece, to, MoveFlag::BishopPromoCapture));
+                            callback(Move::new(piece, to, MoveFlag::RookPromoCapture));
+                        }
+                    }
                 }
 
-            }
-            if GEN_TYPE == GenType::Quiets as u8 
-            || GEN_TYPE == GenType::All as u8 {
-                let targets = targets & !their_pieces;
-                let to_squares = get_pawn_quiets(piece, color, blockers) & targets;
-                for to in to_squares {
-                    callback(Move::new(piece, to, MoveFlag::KnightPromo));
-                    callback(Move::new(piece, to, MoveFlag::BishopPromo));
-                    callback(Move::new(piece, to, MoveFlag::RookPromo));
-                    callback(Move::new(piece, to, MoveFlag::QueenPromo));
+                if T::QUIETS || T::ALWAYS_INCLUDE_PROMO {
+                    let targets = targets & !their_pieces;
+                    let to_squares = get_pawn_quiets(piece, color, blockers) & targets;
+                    for to in to_squares {
+                        if T::QUEEN_PROMO {
+                            callback(Move::new(piece, to, MoveFlag::QueenPromo));
+                        }
+                        if T::UNDER_PROMO {
+                            callback(Move::new(piece, to, MoveFlag::KnightPromo));
+                            callback(Move::new(piece, to, MoveFlag::BishopPromo));
+                            callback(Move::new(piece, to, MoveFlag::RookPromo));
+                        }
+                    }
                 }
             }
         }
@@ -139,8 +168,7 @@ impl Board {
             // Pinned pawns can't block checks
             for piece in pieces & pinned & !our_seventh {
                 let targets = targets & get_line_rays(our_king, piece);
-                if GEN_TYPE == GenType::Captures as u8
-                || GEN_TYPE == GenType::All as u8 {
+                if T::CAPTURES {
                     let to_squares = get_pawn_attacks(piece, color) & their_pieces & targets;
 
                     for to in to_squares {
@@ -148,8 +176,7 @@ impl Board {
                     }
 
                 }
-                if GEN_TYPE == GenType::Quiets as u8 
-                || GEN_TYPE == GenType::All as u8 {
+                if T::QUIETS {
                     let to_squares = get_pawn_quiets(piece, color, blockers) & targets;
                     for to in to_squares {
                         let flag = if (piece as u8).abs_diff(to as u8) == 16 {
@@ -162,36 +189,41 @@ impl Board {
                 }
             }
 
-            for piece in pieces & pinned & our_seventh {
-                let targets = targets & get_line_rays(our_king, piece);
-                if GEN_TYPE == GenType::Captures as u8
-                || GEN_TYPE == GenType::All as u8 {
-                    let to_squares = get_pawn_attacks(piece, color) & their_pieces & targets;
+            if !T::SKIP_PROMO {
+                for piece in pieces & pinned & our_seventh {
+                    let targets = targets & get_line_rays(our_king, piece);
+                    if T::CAPTURES || T::ALWAYS_INCLUDE_PROMO {
+                        let to_squares = get_pawn_attacks(piece, color) & their_pieces & targets;
 
-                    for to in to_squares {
-                        callback(Move::new(piece, to, MoveFlag::KnightPromoCapture));
-                        callback(Move::new(piece, to, MoveFlag::BishopPromoCapture));
-                        callback(Move::new(piece, to, MoveFlag::RookPromoCapture));
-                        callback(Move::new(piece, to, MoveFlag::QueenPromoCapture));
+                        for to in to_squares {
+                            if T::QUEEN_PROMO {
+                                callback(Move::new(piece, to, MoveFlag::QueenPromoCapture));
+                            }
+                            if T::UNDER_PROMO {
+                                callback(Move::new(piece, to, MoveFlag::KnightPromoCapture));
+                                callback(Move::new(piece, to, MoveFlag::BishopPromoCapture));
+                                callback(Move::new(piece, to, MoveFlag::RookPromoCapture));
+                            }
+                        }
                     }
-
-                }
-                if GEN_TYPE == GenType::Quiets as u8 
-                || GEN_TYPE == GenType::All as u8 {
-                    let to_squares = get_pawn_quiets(piece, color, blockers) & targets;
-                    for to in to_squares {
-                        callback(Move::new(piece, to, MoveFlag::KnightPromo));
-                        callback(Move::new(piece, to, MoveFlag::BishopPromo));
-                        callback(Move::new(piece, to, MoveFlag::RookPromo));
-                        callback(Move::new(piece, to, MoveFlag::QueenPromo));
+                    if T::QUIETS || T::ALWAYS_INCLUDE_PROMO {
+                        let to_squares = get_pawn_quiets(piece, color, blockers) & targets;
+                        for to in to_squares {
+                            if T::QUEEN_PROMO {
+                                callback(Move::new(piece, to, MoveFlag::QueenPromo));
+                            }
+                            if T::UNDER_PROMO {
+                                callback(Move::new(piece, to, MoveFlag::KnightPromo));
+                                callback(Move::new(piece, to, MoveFlag::BishopPromo));
+                                callback(Move::new(piece, to, MoveFlag::RookPromo));
+                            }
+                        }
                     }
                 }
             }
         }
 
-        if (GEN_TYPE == GenType::Captures as u8
-        || GEN_TYPE == GenType::All as u8)
-        && let Some(en_passant) = self.en_passant() {
+        if T::CAPTURES && let Some(en_passant) = self.en_passant() {
 
             let dest = Square::new(en_passant, Rank::Sixth.from_perspective(color));
             let victim = Square::new(en_passant, Rank::Fifth.from_perspective(color));
@@ -234,37 +266,41 @@ impl Board {
 
     #[inline(always)]
     fn add_knight_moves<
-        const IN_CHECK: bool, const GEN_TYPE: u8, F
+        const IN_CHECK: bool, T: GenType, F
     >(&self, mut callback: F)
     where F: FnMut(Move), {
         let color = self.side_to_move();
         let piece = Piece::new(PieceType::Knight, color);
         let pieces = self.piece_bitboard(piece);
         let pinned = self.pinned;
-        let targets = self.target_squares::<IN_CHECK, GEN_TYPE>();
+        let targets = self.target_squares::<IN_CHECK, T>();
         let their_pieces = self.color_bitboard(!color);
 
         for piece in pieces & !pinned {
             let to_squares = get_knight_attacks(piece) & targets;
-            for to in to_squares {
-                let flag = if GEN_TYPE == GenType::Captures as u8 {
-                    MoveFlag::Capture
-                } else if GEN_TYPE == GenType::Quiets as u8 {
-                    MoveFlag::Quiet
-                } else if their_pieces.has(to) {
-                    MoveFlag::Capture
-                } else {
-                    MoveFlag::Quiet
-                };
+            if T::CAPTURES {
+                let capture_squares = to_squares & their_pieces;
+                for to in capture_squares {
+                    let flag = MoveFlag::Capture;
 
-                let mv = Move::new(piece, to, flag);
-                callback(mv);
+                    let mv = Move::new(piece, to, flag);
+                    callback(mv);
+                }
+            }
+            if T::QUIETS {
+                let quiet_squares = to_squares & !their_pieces;
+                for to in quiet_squares {
+                    let flag = MoveFlag::Quiet;
+
+                    let mv = Move::new(piece, to, flag);
+                    callback(mv);
+                }
             }
         }
     }
     #[inline]
     fn add_bishop_moves<
-        const IN_CHECK: bool, const GEN_TYPE: u8, F
+        const IN_CHECK: bool, T: GenType, F
     >(&self, mut callback: F)
     where F: FnMut(Move), {
         let color = self.side_to_move();
@@ -274,22 +310,29 @@ impl Board {
         let our_king = self.king_square(color);
         let pinned = self.pinned;
         let blockers = self.occupancy();
-        let targets = self.target_squares::<IN_CHECK, GEN_TYPE>();
+        let targets = self.target_squares::<IN_CHECK, T>();
 
         // Generate for non-pinned pieces
+
         for piece in pieces & !pinned {
             let to_squares = get_bishop_attacks(piece, blockers) & targets;
-            for to in to_squares {
-                let flag = if GEN_TYPE == GenType::Captures as u8 {
-                    MoveFlag::Capture
-                } else if GEN_TYPE == GenType::Quiets as u8 {
-                    MoveFlag::Quiet
-                } else if their_pieces.has(to) {
-                    MoveFlag::Capture
-                } else {
-                    MoveFlag::Quiet
-                };
-                callback(Move::new(piece, to, flag));
+            if T::CAPTURES {
+                let capture_squares = to_squares & their_pieces;
+                for to in capture_squares {
+                    let flag = MoveFlag::Capture;
+
+                    let mv = Move::new(piece, to, flag);
+                    callback(mv);
+                }
+            }
+            if T::QUIETS {
+                let quiet_squares = to_squares & !their_pieces;
+                for to in quiet_squares {
+                    let flag = MoveFlag::Quiet;
+
+                    let mv = Move::new(piece, to, flag);
+                    callback(mv);
+                }
             }
         }
 
@@ -299,49 +342,62 @@ impl Board {
                 let targets = targets & get_line_rays(our_king, piece);
                 let to_squares = get_bishop_attacks(piece, blockers) & targets;
 
-                for to in to_squares {
-                    let flag = if GEN_TYPE == GenType::Captures as u8 {
-                        MoveFlag::Capture
-                    } else if GEN_TYPE == GenType::Quiets as u8 {
-                        MoveFlag::Quiet
-                    } else if their_pieces.has(to) {
-                        MoveFlag::Capture
-                    } else {
-                        MoveFlag::Quiet
-                    };
-                    callback(Move::new(piece, to, flag));
+                if T::CAPTURES {
+                    let capture_squares = to_squares & their_pieces;
+                    for to in capture_squares {
+                        let flag = MoveFlag::Capture;
+
+                        let mv = Move::new(piece, to, flag);
+                        callback(mv);
+                    }
+                }
+                if T::QUIETS {
+                    let quiet_squares = to_squares & !their_pieces;
+                    for to in quiet_squares {
+                        let flag = MoveFlag::Quiet;
+
+                        let mv = Move::new(piece, to, flag);
+                        callback(mv);
+                    }
                 }
             }
         }
     }
     #[inline]
     fn add_rook_moves<
-        const IN_CHECK: bool, const GEN_TYPE: u8, F
+        const IN_CHECK: bool, T: GenType, F
     >(&self, mut callback: F)
     where F: FnMut(Move), {
         let color = self.side_to_move();
         let piece = Piece::new(PieceType::Rook, color);
         let pieces = self.piece_bitboard(piece);
-        let our_king = self.king_square(color);
         let their_pieces = self.color_bitboard(!color);
+        let our_king = self.king_square(color);
         let pinned = self.pinned;
         let blockers = self.occupancy();
-        let targets = self.target_squares::<IN_CHECK, GEN_TYPE>();
+        let targets = self.target_squares::<IN_CHECK, T>();
 
         // Generate for non-pinned pieces
+
         for piece in pieces & !pinned {
             let to_squares = get_rook_attacks(piece, blockers) & targets;
-            for to in to_squares {
-                let flag = if GEN_TYPE == GenType::Captures as u8 {
-                    MoveFlag::Capture
-                } else if GEN_TYPE == GenType::Quiets as u8 {
-                    MoveFlag::Quiet
-                } else if their_pieces.has(to) {
-                    MoveFlag::Capture
-                } else {
-                    MoveFlag::Quiet
-                };
-                callback(Move::new(piece, to, flag));
+            if T::CAPTURES {
+                let capture_squares = to_squares & their_pieces;
+                for to in capture_squares {
+                    let flag = MoveFlag::Capture;
+
+                    let mv = Move::new(piece, to, flag);
+                    callback(mv);
+                }
+            }
+            if T::QUIETS {
+                let quiet_squares = to_squares & !their_pieces;
+                for to in quiet_squares {
+                    let flag = MoveFlag::Quiet;
+
+                    let mv = Move::new(piece, to, flag);
+                    callback(mv);
+                }
             }
         }
 
@@ -351,49 +407,62 @@ impl Board {
                 let targets = targets & get_line_rays(our_king, piece);
                 let to_squares = get_rook_attacks(piece, blockers) & targets;
 
-                for to in to_squares {
-                    let flag = if GEN_TYPE == GenType::Captures as u8 {
-                        MoveFlag::Capture
-                    } else if GEN_TYPE == GenType::Quiets as u8 {
-                        MoveFlag::Quiet
-                    } else if their_pieces.has(to) {
-                        MoveFlag::Capture
-                    } else {
-                        MoveFlag::Quiet
-                    };
-                    callback(Move::new(piece, to, flag));
+                if T::CAPTURES {
+                    let capture_squares = to_squares & their_pieces;
+                    for to in capture_squares {
+                        let flag = MoveFlag::Capture;
+
+                        let mv = Move::new(piece, to, flag);
+                        callback(mv);
+                    }
+                }
+                if T::QUIETS {
+                    let quiet_squares = to_squares & !their_pieces;
+                    for to in quiet_squares {
+                        let flag = MoveFlag::Quiet;
+
+                        let mv = Move::new(piece, to, flag);
+                        callback(mv);
+                    }
                 }
             }
         }
     }
     #[inline]
     fn add_queen_moves<
-        const IN_CHECK: bool, const GEN_TYPE: u8, F
+        const IN_CHECK: bool, T: GenType, F
     >(&self, mut callback: F)
     where F: FnMut(Move), {
         let color = self.side_to_move();
         let piece = Piece::new(PieceType::Queen, color);
         let pieces = self.piece_bitboard(piece);
+        let their_pieces = self.color_bitboard(!color);
         let our_king = self.king_square(color);
         let pinned = self.pinned;
         let blockers = self.occupancy();
-        let targets = self.target_squares::<IN_CHECK, GEN_TYPE>();
-        let their_pieces = self.color_bitboard(!color);
+        let targets = self.target_squares::<IN_CHECK, T>();
 
         // Generate for non-pinned pieces
+
         for piece in pieces & !pinned {
             let to_squares = get_queen_attacks(piece, blockers) & targets;
-            for to in to_squares {
-                let flag = if GEN_TYPE == GenType::Captures as u8 {
-                    MoveFlag::Capture
-                } else if GEN_TYPE == GenType::Quiets as u8 {
-                    MoveFlag::Quiet
-                } else if their_pieces.has(to) {
-                    MoveFlag::Capture
-                } else {
-                    MoveFlag::Quiet
-                };
-                callback(Move::new(piece, to, flag));
+            if T::CAPTURES {
+                let capture_squares = to_squares & their_pieces;
+                for to in capture_squares {
+                    let flag = MoveFlag::Capture;
+
+                    let mv = Move::new(piece, to, flag);
+                    callback(mv);
+                }
+            }
+            if T::QUIETS {
+                let quiet_squares = to_squares & !their_pieces;
+                for to in quiet_squares {
+                    let flag = MoveFlag::Quiet;
+
+                    let mv = Move::new(piece, to, flag);
+                    callback(mv);
+                }
             }
         }
 
@@ -403,17 +472,23 @@ impl Board {
                 let targets = targets & get_line_rays(our_king, piece);
                 let to_squares = get_queen_attacks(piece, blockers) & targets;
 
-                for to in to_squares {
-                    let flag = if GEN_TYPE == GenType::Captures as u8 {
-                        MoveFlag::Capture
-                    } else if GEN_TYPE == GenType::Quiets as u8 {
-                        MoveFlag::Quiet
-                    } else if their_pieces.has(to) {
-                        MoveFlag::Capture
-                    } else {
-                        MoveFlag::Quiet
-                    };
-                    callback(Move::new(piece, to, flag));
+                if T::CAPTURES {
+                    let capture_squares = to_squares & their_pieces;
+                    for to in capture_squares {
+                        let flag = MoveFlag::Capture;
+
+                        let mv = Move::new(piece, to, flag);
+                        callback(mv);
+                    }
+                }
+                if T::QUIETS {
+                    let quiet_squares = to_squares & !their_pieces;
+                    for to in quiet_squares {
+                        let flag = MoveFlag::Quiet;
+
+                        let mv = Move::new(piece, to, flag);
+                        callback(mv);
+                    }
                 }
             }
         }
@@ -471,41 +546,43 @@ impl Board {
     }
     #[inline]
     fn add_king_moves<
-        const IN_CHECK: bool, const GEN_TYPE: u8, F
+        const IN_CHECK: bool, T: GenType, F
     >(&self, mut callback: F)
     where F: FnMut(Move), {
         let color = self.side_to_move();
         let our_king = self.king_square(color);
-        let our_pieces = self.color_bitboard(color);
         let their_pieces = self.color_bitboard(!color);
 
-        let targets = if GEN_TYPE == GenType::Captures as u8 {
-            self.color_bitboard(!color)
-        } else if GEN_TYPE == GenType::Quiets as u8 {
-            !self.occupancy()
-        } else {
-            !our_pieces
-        };
-        for to in get_king_attacks(our_king) & targets {
-            if self.is_king_safe(to) {
-                let flag = if GEN_TYPE == GenType::Captures as u8 {
-                    MoveFlag::Capture
-                } else if GEN_TYPE == GenType::Quiets as u8 {
-                    MoveFlag::Quiet
-                } else if their_pieces.has(to) {
-                    MoveFlag::Capture
-                } else {
-                    MoveFlag::Quiet
-                };
-                
-                callback(Move::new(our_king, to, flag));
+        let mut targets = Bitboard::EMPTY;
+        if T::CAPTURES {
+            targets |= their_pieces;
+        }
+        if T::QUIETS {
+            targets |= !self.occupancy();
+        }
+        let to_squares = get_king_attacks(our_king) & targets;
+
+        if T::CAPTURES {
+            let capture_squares = to_squares & their_pieces;
+
+            for to in capture_squares {
+                if self.is_king_safe(to) {
+                    callback(Move::new(our_king, to, MoveFlag::Capture))
+                }
             }
         }
-        let rights = self.castling_rights();
-        if !IN_CHECK & 
-        (GEN_TYPE == GenType::Quiets as u8 || GEN_TYPE == GenType::All as u8) 
-        & rights.any() {
-            let rights = rights.color_rights(color);
+        if T::QUIETS {
+            let quiet_squares = to_squares & !their_pieces;
+
+            for to in quiet_squares {
+                if self.is_king_safe(to) {
+                    callback(Move::new(our_king, to, MoveFlag::Quiet))
+                }
+            }
+        }
+
+        let rights = self.castling_rights().color_rights(color);
+        if T::QUIETS && !IN_CHECK && rights.any() {
             let back_rank = Rank::First.from_perspective(color);
             if rights.kingside {
                 let rook = File::H;
@@ -533,26 +610,26 @@ impl Board {
     }
 
     fn add_all_moves<
-        const IN_CHECK: bool, const GEN_TYPE: u8, F
+        const IN_CHECK: bool, T: GenType, F
     >(&self, mut callback: F)
     where F: FnMut(Move), {
-        self.add_pawn_moves::<IN_CHECK, GEN_TYPE, _>(&mut callback);
-        self.add_knight_moves::<IN_CHECK, GEN_TYPE, _>(&mut callback);
-        self.add_bishop_moves::<IN_CHECK, GEN_TYPE, _>(&mut callback);
-        self.add_rook_moves::<IN_CHECK, GEN_TYPE, _>(&mut callback);
-        self.add_queen_moves::<IN_CHECK, GEN_TYPE, _>(&mut callback);
-        self.add_king_moves::<IN_CHECK, GEN_TYPE, _>(&mut callback);
+        self.add_pawn_moves::<IN_CHECK, T, _>(&mut callback);
+        self.add_knight_moves::<IN_CHECK, T, _>(&mut callback);
+        self.add_bishop_moves::<IN_CHECK, T, _>(&mut callback);
+        self.add_rook_moves::<IN_CHECK, T, _>(&mut callback);
+        self.add_queen_moves::<IN_CHECK, T, _>(&mut callback);
+        self.add_king_moves::<IN_CHECK, T, _>(&mut callback);
     }
 
     /// Generate legal moves with a [GenType] into a Movelist
     pub fn generate_moves<
-        const GEN_TYPE: u8,
+        T: GenType
     >(&self, mut callback: impl FnMut(Move)) {
 
         match self.checkers().len() {
-            0 => self.add_all_moves::<false, GEN_TYPE, _>(&mut callback),
-            1 => self.add_all_moves::<true, GEN_TYPE, _>(&mut callback),
-            2 => self.add_king_moves::<true, GEN_TYPE, _>(&mut callback),
+            0 => self.add_all_moves::<false, T, _>(&mut callback),
+            1 => self.add_all_moves::<true, T, _>(&mut callback),
+            2 => self.add_king_moves::<true, T, _>(&mut callback),
             _ => unreachable!("more than 2 checkers")
         }
     }

@@ -6,6 +6,7 @@ pub mod r#move;
 pub mod piece;
 pub mod rank;
 pub mod square;
-pub mod perft;
+pub mod movegen_perft;
 pub mod helpers;
 pub mod movelist;
+pub mod uci;

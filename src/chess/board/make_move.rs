@@ -261,11 +261,24 @@ impl Board {
         );
     }
 
+    /// Attempt to make a null move, returning true if successful.
+    pub fn try_make_null(&mut self) -> bool {
+        if !self.checkers.is_empty() {
+            return false;
+        }
+        
+        true
+    }
+
+    /// Unmake a null move.
+    pub fn unmake_null(&mut self) {
+
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::{*, perft::perft};
+    use crate::{*, movegen_perft::perft};
     #[test]
     fn perft_test() {
         let expected: [u64; 5] = [
