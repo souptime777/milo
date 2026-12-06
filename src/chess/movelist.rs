@@ -85,10 +85,8 @@ impl DerefMut for MoveList {
 
 impl Display for MoveList {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let mut clone = self.clone();
-        clone.sort_by_key(|s| s.score);
 
-        for scored_mv in clone.iter() {
+        for scored_mv in self.iter() {
             writeln!(f, "{} {} ", scored_mv.mv, scored_mv.score)?;
         }
         Ok(())
@@ -173,5 +171,15 @@ impl MoveList {
     #[inline(always)]
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+    
+    #[inline(always)]
+    pub fn sort(&mut self) {
+        self.sort_by_key(|mv| mv.score);
+    }
+    
+    #[inline(always)]
+    pub fn sort_unstable(&mut self) {
+        self.sort_unstable_by_key(|mv| mv.score);
     }
 }

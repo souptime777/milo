@@ -5,6 +5,15 @@ pub trait MovePicker<'a> {
     fn next(&mut self) -> Option<Move>;
 }
 
+const MVV_LVA_VALUES: [i32; 6] = [
+    100,
+    270,
+    300,
+    500,
+    900,
+    0,
+];
+
 #[derive(Debug, PartialEq, Ord, PartialOrd, Eq)]
 enum SearchMovePickerStage {
     TranspositionTableMove,
@@ -93,11 +102,11 @@ impl<'a> SearchMovePicker<'a> {
             if Some(mv) == tt_mv {
                 return
             }
-            let attacker = board.piece_on(mv.from()).unwrap().piece_type() as i32;
+            let attacker = MVV_LVA_VALUES[board.piece_on(mv.from()).unwrap().piece_type() as usize];
             // If to square is empty then it's either en passant, or promo which would take priority anyway.
-            let victim = board.piece_on(mv.to()).map_or(PieceType::Pawn, |p| p.piece_type()) as i32;
+            let victim = MVV_LVA_VALUES[board.piece_on(mv.to()).map_or(PieceType::Pawn, |p| p.piece_type()) as usize];
 
-            let promo = (mv.is_promotion() as i32) * mv.promotion_piece() as i32; // Add priority to promotion
+            let promo = (mv.is_promotion() as i32) * 1000; // Add priority to promotion
             let score = promo + victim - attacker;
 
             let scored_mv = ScoredMove::new(mv, score);
@@ -118,27 +127,26 @@ impl<'a> SearchMovePicker<'a> {
     }
 }
 
-pub struct QuiesceMovePicker<'a> {
-    board: &'a Board,
+pub struct QuiesceMovePicker {
     buffer: MoveList,
 }
 
-impl<'a> MovePicker<'a> for QuiesceMovePicker<'a> {
+impl<'a> MovePicker<'a> for QuiesceMovePicker {
     #[inline(always)]
     fn next(&mut self) -> Option<Move> {
         self.buffer.pop_best()
     }
 }
 
-impl<'a> QuiesceMovePicker<'a> {
-    pub fn new(board: &'a Board) -> Self {
+impl<'a> QuiesceMovePicker {
+    pub fn new(board: &Board) -> Self {
         let mut buffer = MoveList::new();
 
-        // MVV-LVA
+        // MVV-LVA, generate only captures.
         board.generate_moves::<Captures>(|mv| {
-            let attacker = board.piece_on(mv.from()).unwrap().piece_type() as i32;
+            let attacker = MVV_LVA_VALUES[board.piece_on(mv.from()).unwrap().piece_type() as usize];
             // If to square is empty then it's either en passant, or promo which would take priority anyway.
-            let victim = board.piece_on(mv.to()).map_or(PieceType::Pawn, |p| p.piece_type()) as i32;
+            let victim = MVV_LVA_VALUES[board.piece_on(mv.to()).map_or(PieceType::Pawn, |p| p.piece_type()) as usize];
 
             let promo = (mv.is_promotion() as i32) * mv.promotion_piece() as i32; // Add priority to promotion.
             let score = promo + victim - attacker;
@@ -147,6 +155,6 @@ impl<'a> QuiesceMovePicker<'a> {
             buffer.push(scored_mv);
         });
 
-        Self { board, buffer }
+        Self { buffer }
     }
 }
