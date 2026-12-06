@@ -1,5 +1,5 @@
 use crate::movepicker::{MovePicker, SearchMovePicker};
-use milo_core::chess::uci::*;
+use milo_core::uci::*;
 use milo_core::*;
 use std::io::{self, BufRead};
 

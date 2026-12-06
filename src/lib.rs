@@ -11,9 +11,16 @@ pub use chess::{
     r#move::*,
     rank::*,
     square::*,
+    uci,
 };
 
 pub mod config {
+    use std::ops::RangeInclusive;
+
     pub const MAX_SEARCH_PLIES: u8 = 255;
     pub const HALFMOVE_RULE: u8 = 100;
+    pub const MATE_SCORES: RangeInclusive<i16> = 30001..=31000;
+    
+    pub const MATE_SCORE: i16 = 31000;
+
 }

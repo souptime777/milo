@@ -1,12 +1,13 @@
 use std::sync::atomic::AtomicU64;
 
+#[derive(Debug, Clone, Copy)]
 pub struct BatchedAtomicCounter<'a> {
     buffer: u64,
     global: &'a AtomicU64,
 }
 
 impl<'a> BatchedAtomicCounter<'a> {
-    const FLUSH_THRESHOLD: u64 = 1024;
+    pub const FLUSH_THRESHOLD: u64 = 1024;
     pub const fn new(global: &'a AtomicU64) -> Self {
         Self { buffer: 0, global }
     }

@@ -348,7 +348,7 @@ impl FromStr for UciCommand {
         }
     }
 }
-
+#[derive(Debug)]
 pub struct UciBestMove {
     pub best_move: Move,
     pub ponder: Option<Move>,
@@ -375,12 +375,12 @@ impl UciBestMove {
         self
     }
 }
-
+#[derive(Debug)]
 pub enum UciScore {
     Centipawns(i32),
     Mate(u8),
 }
-
+#[derive(Debug)]
 pub struct UciInfo {
     pub depth: Option<u8>,
     pub seldepth: Option<u8>,
@@ -516,7 +516,7 @@ impl UciInfo {
         self
     }
 }
-
+#[derive(Debug)]
 pub enum UciOptionType {
     Check {
         default: bool,
@@ -535,7 +535,7 @@ pub enum UciOptionType {
         default: String,
     },
 }
-
+#[derive(Debug)]
 pub struct UciOption {
     pub name: String,
     pub option_type: UciOptionType,
@@ -581,7 +581,7 @@ impl UciOption {
         }
     }
 }
-
+#[derive(Debug)]
 pub enum UciResponse {
     Id {
         name: String,
@@ -620,4 +620,3 @@ impl Display for UciResponse {
         Ok(())
     }
 }
-
