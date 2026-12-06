@@ -1,12 +1,11 @@
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64};
+use std::sync::atomic::{ AtomicU64 };
 use milo_core::Board;
 
 #[derive(Debug)]
 pub struct SearchData {
     pub root_board: Board,
     pub print_search_info: bool,
-    
+
     pub nodes: AtomicU64,
 }
 

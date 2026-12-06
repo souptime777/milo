@@ -146,7 +146,7 @@ impl MoveList {
     
     pub fn score_with<F>(&mut self, mut scorer: F)
     where 
-        F: FnMut(Move) -> i16 
+        F: FnMut(Move) -> i16
     {
         for scored_move in self.0.iter_mut() {
             scored_move.score = scorer(scored_move.mv)
@@ -175,11 +175,11 @@ impl MoveList {
     
     #[inline(always)]
     pub fn sort(&mut self) {
-        self.sort_by_key(|mv| mv.score);
+        self.sort_by_key(|mv| -mv.score);
     }
     
     #[inline(always)]
     pub fn sort_unstable(&mut self) {
-        self.sort_unstable_by_key(|mv| mv.score);
+        self.sort_unstable_by_key(|mv| -mv.score);
     }
 }

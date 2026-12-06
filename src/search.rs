@@ -28,22 +28,36 @@ pub fn iterative_deepening(td: &mut ThreadData, target_depth: u8) -> Move {
     let root_board = &td.shared_state.root_board;
     let mut moves = MoveList::new();
     root_board.generate_moves::<All>(|mv| moves.push_move(mv));
-    let mut alpha = -INF;
+
 
     let start = Instant::now();
 
-    for depth in 0..=target_depth {
-        moves.score_with(|mv| {
+    for depth in 1..=target_depth {
+        let mut alpha = -INF;
 
+        for (i, s_mv) in moves.iter_mut().enumerate() {
             let mut board = root_board.clone();
+            let mv = s_mv.mv;
             board.make_move(mv);
 
-            let score = search::<true>(td, &board, -alpha, INF, depth, 0);
+            let score = if i == 0 {
+                -search::<true>(td, &board, -INF, -alpha, depth - 1, 1)
+            } else {
+                // Null window
+                let mut score = -search::<false>(td, &board, -alpha - 1, -alpha, depth, 1);
+
+                // If score raised alpha, research.
+                if score > alpha {
+                    score = -search::<true>(td, &board, -INF, -alpha, depth - 1, 1);
+                }
+                score
+            };
 
             alpha = alpha.max(score);
-            score
+            s_mv.score = score;
 
-        });
+        }
+
         moves.sort();
 
         td.node_counter.flush();
@@ -126,7 +140,7 @@ pub fn search<
         let mut score = -search::<false>(ts, &board, -alpha - 1, -alpha, depth - 1, ply + 1);
 
         // Research with full window if it beat alpha and we are in a PV node
-        if IS_PV && score > alpha {
+        if IS_PV && score > alpha && score < beta{
             score = -search::<true>(ts, &board, -beta, -alpha, depth - 1, ply + 1);
         }
 

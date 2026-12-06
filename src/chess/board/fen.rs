@@ -87,6 +87,7 @@ impl FromStr for Board {
             fullmove_clock,
         };
         board.update_checkers_and_pinned();
+        
         Ok(board)
     }
 }

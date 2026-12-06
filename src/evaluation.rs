@@ -1,7 +1,7 @@
 use milo_core::*;
-pub const PIECE_VALUES: [[i16; 6]; 2] = [[82, 337, 365, 477, 1025, 0], [94, 281, 297, 512, 936, 0]];
+pub const PIECE_VALUES: [[i32; 6]; 2] = [[82, 337, 365, 477, 1025, 0], [94, 281, 297, 512, 936, 0]];
 // access with PST[phase][piece][square];
-pub const PST: [[[i16; 64]; 6]; 2] = [
+pub const PST: [[[i32; 64]; 6]; 2] = [
     // ============================================================
     // MIDDLEGAME
     // ============================================================
@@ -93,30 +93,32 @@ pub const PST: [[[i16; 64]; 6]; 2] = [
     ],
 ];
 pub fn evaluate(board: &Board) -> i16 {
-    const MAX_PHASE: i16 = 256;
-    fn get_phase(board: &Board) -> i16 {
+    const MAX_PHASE: i32 = 256;
+    fn get_phase(board: &Board) -> i32 {
         ((board.piece_type_bitboard(PieceType::Knight).len() * 10
             + board.piece_type_bitboard(PieceType::Bishop).len() * 10
             + board.piece_type_bitboard(milo_core::PieceType::Rook).len() * 24
-            + board.piece_type_bitboard(milo_core::PieceType::Queen).len() * 40) as i16)
+            + board.piece_type_bitboard(milo_core::PieceType::Queen).len() * 40) as i32)
             .min(MAX_PHASE)
     }
 
     let phase = get_phase(board);
 
-    let mut mg: i16 = 0;
-    let mut eg: i16 = 0;
+    let mut mg: i32 = 0;
+    let mut eg: i32 = 0;
     let us = board.side_to_move();
 
     for color in Color::ALL {
-        let sign = (color == us) as i16 * 2 - 1;
+        let sign = (color == us) as i32 * 2 - 1;
         for piece_type in PieceType::ALL {
             let piece = Piece::new(piece_type, color);
+            let piece_bb = board.piece_bitboard(piece);
+            let piece_amount = piece_bb.len() as i32;
 
-            mg += sign * PIECE_VALUES[0][piece_type as usize];
-            eg += sign * PIECE_VALUES[1][piece_type as usize];
+            mg += sign * PIECE_VALUES[0][piece_type as usize] * piece_amount;
+            eg += sign * PIECE_VALUES[1][piece_type as usize] * piece_amount;
 
-            for sq in board.piece_bitboard(piece) {
+            for sq in piece_bb {
                 let sq_idx = sq.from_perspective(color) as usize;
                 mg += sign * PST[0][piece_type as usize][sq_idx];
                 eg += sign * PST[1][piece_type as usize][sq_idx];
@@ -124,5 +126,5 @@ pub fn evaluate(board: &Board) -> i16 {
         }
     }
 
-    ((mg * phase) + (eg * (MAX_PHASE - phase))) / MAX_PHASE
+    (((mg * phase) + (eg * (MAX_PHASE - phase))) / MAX_PHASE) as i16
 }
