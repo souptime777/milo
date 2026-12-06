@@ -1,53 +1,192 @@
+use std::sync::atomic::Ordering;
+use std::time::Instant;
 use milo_core::{
-    Board,
-    Move,
     config::{
         MAX_SEARCH_PLIES,
         MATE_SCORE,
         INF,
-    }
-};
+    },
+    Board,
+    Move,
+    MoveList,
+    movegen::gen_type::All
+    };
 
+use milo_core::uci::{UciInfo, UciScore};
 use crate::{
     movepicker::{
-        SearchMovePicker,
-        QuiesceMovePicker
+        MovePicker,
     },
 
     evaluation::evaluate,
-    thread_state::ThreadState,
+    thread_data::ThreadData,
 };
-use crate::movepicker::MovePicker;
+
+pub fn iterative_deepening(td: &mut ThreadData, target_depth: u8) -> Move {
+    debug_assert!(target_depth <= MAX_SEARCH_PLIES);
+
+    let root_board = &td.shared_state.root_board;
+    let mut moves = MoveList::new();
+    root_board.generate_moves::<All>(|mv| moves.push_move(mv));
+    let mut alpha = -INF;
+
+    let start = Instant::now();
+
+    for depth in 0..=target_depth {
+        moves.score_with(|mv| {
+
+            let mut board = root_board.clone();
+            board.make_move(mv);
+
+            let score = search::<true>(td, &board, -alpha, INF, depth, 0);
+
+            alpha = alpha.max(score);
+            score
+
+        });
+        moves.sort();
+
+        td.node_counter.flush();
+
+        if td.shared_state.print_search_info {
+            let nodes = td.shared_state.nodes.load(Ordering::Acquire);
+            let elapsed = start.elapsed();
+
+            let info = UciInfo::new()
+                .depth(depth)
+                .nodes(td.shared_state.nodes.load(Ordering::Acquire))
+                .score(UciScore::new(moves[0].score))
+                .currmove(moves[0].mv)
+                .time(elapsed)
+                .nps(((nodes as f64) / elapsed.as_secs_f64()) as u64);
+            println!("{}", info);
+        }
+
+    }
+    moves[0].mv
+}
 
 pub fn search<
-    const PV_NODE: bool,
+    const IS_PV: bool,
 >(
-    td: &mut ThreadState,
+    ts: &mut ThreadData,
     board: &Board,
-    alpha: i16,
+    mut alpha: i16,
     beta: i16,
-    depth: u8,
+    mut depth: u8,
     ply: u8,
 ) -> i16 {
-    
+
+    ts.node_counter.increment();
+
     if depth == 0 {
+        if board.in_check() {
+            depth = 1; // Check extension at depth == 0
+        } else {
+            return quiesce(ts, &board, alpha, beta, ply);
+        }
+    }
+    if ply >= MAX_SEARCH_PLIES {
         return evaluate(board);
     }
-    
-    let mut picker = SearchMovePicker::new(board, None);
-    let mut best_score = 0;
-    
-    if let Some(first_mv) = picker.next() {
-        
-    } else {
-        // Is terminal state!
-        
-    }
 
+    let mut picker = MovePicker::new(board, None);
+
+    // First move
+    let mut best_score = if let Some(first_mv) = picker.next() {
+        let mut board = board.clone();
+        board.make_move(first_mv);
+
+        // search with current window
+        let score = -search::<IS_PV>(ts, &board, -beta, -alpha, depth - 1, ply + 1);
+
+        if score >= beta {
+            return score;
+        }
+        if score > alpha {
+            alpha = score;
+        }
+
+        score
+    } else {
+        // Terminal state (check or stalemate)
+        if board.in_check() {
+            return -MATE_SCORE + (ply as i16); // Prefer faster mates
+        } else {
+            return 0; // Stalemate
+        }
+    };
+
+    // Subsequent moves (non pv)
     while let Some(mv) = picker.next() {
         let mut board = board.clone();
         board.make_move(mv);
-        let score = -search::<false>(td, &board, -beta, -alpha, depth - 1, ply + 1);
+
+        // Search with 0 width window
+        let mut score = -search::<false>(ts, &board, -alpha - 1, -alpha, depth - 1, ply + 1);
+
+        // Research with full window if it beat alpha and we are in a PV node
+        if IS_PV && score > alpha {
+            score = -search::<true>(ts, &board, -beta, -alpha, depth - 1, ply + 1);
+        }
+
+        if score >= beta {
+            return score;
+        }
+        alpha = alpha.max(score);
+        best_score = best_score.max(score);
+
     }
+    best_score
+}
+
+pub fn quiesce(
+    ts: &mut ThreadData,
+    board: &Board,
+    mut alpha: i16,
+    beta: i16,
+    ply: u8,
+) -> i16 {
+    ts.node_counter.increment();
+
+    if ply >= MAX_SEARCH_PLIES {
+        return evaluate(board);
+    }
+
+    let in_check = board.in_check();
+
+    let (mut best_score, mut picker) = if in_check {
+        (-INF + (ply as i16), MovePicker::new(board, None))
+    } else {
+
+        let stand_pat = evaluate(board);
+        if stand_pat >= beta {
+            return stand_pat;
+        }
+        alpha = alpha.max(stand_pat);
+
+        (stand_pat, MovePicker::new_quiesce(board))
+    };
+
+    let mut no_moves = true;
+
+    while let Some(mv) = picker.next() {
+        no_moves = false;
+
+        let mut board = board.clone();
+        board.make_move(mv);
+        let score = -quiesce(ts, &board, -beta, -alpha, ply + 1);
+
+        if score >= beta {
+            return score;
+        }
+        alpha = alpha.max(score);
+        best_score = best_score.max(score);
+    }
+
+    if in_check && no_moves {
+        return -MATE_SCORE + (ply as i16);
+    }
+
     best_score
 }

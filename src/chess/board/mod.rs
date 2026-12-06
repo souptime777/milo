@@ -120,7 +120,10 @@ impl Board {
     pub const fn fullmove_clock(&self) -> u16 {
         self.fullmove_clock
     }
-
+    #[inline(always)]
+    pub const fn in_check(&self) -> bool {
+        !self.checkers.is_empty()
+    }
     /// Get the incrementally updated hash of the board
     #[inline(always)]
     pub fn hash(&self) -> u64 {

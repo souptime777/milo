@@ -2,7 +2,14 @@ use std::fmt::{Display, Formatter};
 use std::str::FromStr;
 use std::time::Duration;
 use arrayvec::ArrayVec;
-use crate::{*, movegen::gen_type::All};
+use crate::{
+    *,
+    movegen::gen_type::All,
+    config::{
+        MATE_SCORE,
+        MATE_BOUND
+    }
+};
 
 /// A Move parsed from UCI, without a flag.
 #[derive(Debug)]
@@ -377,9 +384,23 @@ impl UciBestMove {
 }
 #[derive(Debug)]
 pub enum UciScore {
-    Centipawns(i32),
-    Mate(u8),
+    Centipawns(i16),
+    Mate(i16),
 }
+
+impl UciScore {
+    pub fn new(raw_score: i16) -> Self {
+        if raw_score.abs() >= MATE_BOUND {
+            let plies = MATE_SCORE - raw_score.abs();
+            
+            let moves = (plies + 1) / 2;
+             UciScore::Mate(moves * raw_score.signum())
+        } else {
+            UciScore::Centipawns(raw_score)
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct UciInfo {
     pub depth: Option<u8>,

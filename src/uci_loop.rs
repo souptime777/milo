@@ -1,7 +1,10 @@
-use crate::movepicker::{MovePicker, SearchMovePicker};
+
 use milo_core::uci::*;
 use milo_core::*;
 use std::io::{self, BufRead};
+use crate::search::iterative_deepening;
+use crate::search_data::SearchData;
+use crate::thread_data::ThreadData;
 
 pub fn uci_loop() -> io::Result<()> {
     let mut board = Board::default();
@@ -31,8 +34,12 @@ pub fn uci_loop() -> io::Result<()> {
                 board = pos;
             }
             Ok(UciCommand::Go(_)) => {
-                let mut picker = SearchMovePicker::new(&board, None);
-                println!("{}", UciBestMove::new(picker.next().expect("no legal moves")));
+                let depth = 8;
+                let state = SearchData::new(board.clone(), true);
+                let mut td = ThreadData::new(3, false, &state);
+
+                let mv = iterative_deepening(&mut td, depth);
+                println!("bestmove {}", mv);
             }
             _ => continue,
 

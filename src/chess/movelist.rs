@@ -8,13 +8,13 @@ const MAX_MOVES_PER_POSITION: usize = 256;
 #[repr(C, align(8))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScoredMove {
-    mv: Move,
-    score: i32,
+    pub mv: Move,
+    pub score: i16,
 }
 
 impl ScoredMove {
     #[inline(always)]
-    pub fn new(mv: Move, score: i32) -> Self {
+    pub fn new(mv: Move, score: i16) -> Self {
         Self { mv, score }
     }
 }
@@ -146,7 +146,7 @@ impl MoveList {
     
     pub fn score_with<F>(&mut self, mut scorer: F)
     where 
-        F: FnMut(Move) -> i32 
+        F: FnMut(Move) -> i16 
     {
         for scored_move in self.0.iter_mut() {
             scored_move.score = scorer(scored_move.mv)

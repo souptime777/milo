@@ -1,18 +1,18 @@
 use milo_core::*;
-use crate::shared_state::SharedState;
+use crate::search_data::SearchData;
 use crate::util::BatchedAtomicCounter;
 
 #[derive(Debug)]
-pub struct ThreadState<'a> {
+pub struct ThreadData<'a> {
     pub thread_id: usize,
 
     pub node_counter: BatchedAtomicCounter<'a>,
-    pub shared_state: &'a SharedState,
+    pub shared_state: &'a SearchData,
     pub nmp_banned: bool,
 }
 
-impl<'a> ThreadState<'a> {
-    pub fn new(id: usize, nmp_banned: bool, shared_state: &'a SharedState) -> Self {
+impl<'a> ThreadData<'a> {
+    pub fn new(id: usize, nmp_banned: bool, shared_state: &'a SearchData) -> Self {
 
         Self {
             thread_id: id,
@@ -30,8 +30,8 @@ mod tests {
 
     #[test]
     fn batched_counter_works() {
-        let state = SharedState::new(Board::default());
-        let mut data = ThreadState::new(0, false, &state);
+        let state = SearchData::default();
+        let mut data = ThreadData::new(0, false, &state);
         let threshold = BatchedAtomicCounter::FLUSH_THRESHOLD;
 
         // 1. Before threshold, no update
