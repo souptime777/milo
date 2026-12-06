@@ -4,11 +4,10 @@ pub mod movegen;
 mod zobrist_state;
 
 use crate::*;
-use config::{HALFMOVE_RULE, MAX_SEARCH_PLIES};
+use config::{HALFMOVE_RULE};
+
 use std::{fmt};
 use movegen::*;
-use make_move::PastMove;
-use arrayvec::ArrayVec;
 
 pub use zobrist_state::*;
 pub use movegen::MoveList;
@@ -18,7 +17,7 @@ pub use fen::FenParseError;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Board {
     // Inner values
-    inner: ZobristState,
+    state: ZobristState,
 
     // A bitboard of the pieces checking the king.
     checkers: Bitboard,
@@ -31,11 +30,6 @@ pub struct Board {
 
     // The amount of full moves that have been played by both players
     fullmove_clock: u16,
-
-    // The history required to rebuild previous positions
-    move_history: ArrayVec<PastMove, {MAX_SEARCH_PLIES as usize}>,
-    pin_check_history: ArrayVec<(Bitboard, Bitboard), {MAX_SEARCH_PLIES as usize}>
-    
 }
 
 impl fmt::Display for Board {
@@ -70,49 +64,49 @@ impl Board {
     /// Get the [Piece] on a [Square].
     #[inline(always)]
     pub const fn piece_on(&self, sq: Square) -> Option<Piece> {
-        self.inner.mailbox()[sq as usize]
+        self.state.mailbox()[sq as usize]
     }
 
     /// Get the [Bitboard] of a [PieceType].
     #[inline(always)]
     pub fn piece_type_bitboard(&self, piece_type: PieceType) -> Bitboard {
-        self.inner.piece_type_bitboard(piece_type)
+        self.state.piece_type_bitboard(piece_type)
     }
 
     /// Get the [Bitboard] of a [Color].
     #[inline(always)]
     pub const fn color_bitboard(&self, color: Color) -> Bitboard {
-        self.inner.color_bitboard(color)
+        self.state.color_bitboard(color)
     }
 
     /// Get the [Bitboard] of a [Piece].
     #[inline(always)]
     pub const fn piece_bitboard(&self, piece: Piece) -> Bitboard {
-        self.inner.piece_bitboard(piece)
+        self.state.piece_bitboard(piece)
     }
 
     /// Get the [Bitboard] of all pieces.
     #[inline(always)]
     pub const fn occupancy(&self) -> Bitboard {
-        self.inner.occupancy()
+        self.state.occupancy()
     }
 
     /// Get the [CastlingRights] of a [Board].
     #[inline(always)]
     pub const fn castling_rights(&self) -> CastlingRights {
-        self.inner.castling_rights()
+        self.state.castling_rights()
     }
 
     /// Get the optional en passant [Square] of a [Board].
     #[inline(always)]
     pub const fn en_passant(&self) -> Option<File> {
-        self.inner.en_passant()
+        self.state.en_passant()
     }
 
     /// Get the side to move.
     #[inline(always)]
     pub const fn side_to_move(&self) -> Color {
-        self.inner.side_to_move
+        self.state.side_to_move
     }
 
     /// Get the halfmove clock of a [Board]
@@ -130,12 +124,12 @@ impl Board {
     /// Get the incrementally updated hash of the board
     #[inline(always)]
     pub fn hash(&self) -> u64 {
-        self.inner.hash()
+        self.state.hash()
     }
 
     #[inline(always)]
     pub fn compute_full_hash(&self) -> u64 {
-        self.inner.compute_full_hash()
+        self.state.compute_full_hash()
     }
 
     /// Check whether a board is exactly equal 
@@ -144,7 +138,7 @@ impl Board {
     /// Only counts position, not clocks.
     #[inline(always)]
     pub fn is_equal(&self, other: &Board) -> bool {
-        self.inner.state_is_equal(&other.inner)
+        self.state.state_is_equal(&other.state)
     }
 
     /// Get a Bitboard of the checking pieces.
@@ -159,21 +153,17 @@ impl Board {
         self.pinned
     }
 
-    /// Get the square of a the king
+    /// Get the square of the king
     pub const fn king_square(&self, color: Color) -> Square {
         unsafe {
             std::mem::transmute(
-                self.inner.piece_bitboards[color as usize * 6 + 5]
+                self.state.piece_bitboards[color as usize * 6 + 5]
                     .0
                     .trailing_zeros() as u8,
             )
         }
     }
 
-    #[inline(always)]
-    pub const fn is_halfmove_rule(&self) -> bool {
-        self.halfmove_clock >= HALFMOVE_RULE
-    }
     /// Update checker bitboard
     #[inline(always)]
     fn update_checkers_and_pinned(&mut self) {

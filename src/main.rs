@@ -6,10 +6,9 @@ pub mod search;
 pub mod thread_state;
 pub mod shared_state;
 
-use milo_core::Board;
+use milo_core::{Board, movegen_perft::nps_test};
 use uci_loop::*;
 
 fn main() {
-    println!("{}", std::mem::size_of::<Board>());
     let _= uci_loop();
 }

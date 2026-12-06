@@ -1,5 +1,3 @@
-use arrayvec::ArrayVec;
-
 use crate::{chess::board::ZobristState, *};
 
 use std::str::FromStr;
@@ -84,11 +82,9 @@ impl FromStr for Board {
         let mut board: Self = Self {
             checkers: Bitboard::EMPTY,
             pinned: Bitboard::EMPTY,
-            inner: zobrist,
+            state: zobrist,
             halfmove_clock,
             fullmove_clock,
-            move_history: ArrayVec::new(),
-            pin_check_history: ArrayVec::new(),
         };
         board.update_checkers_and_pinned();
         Ok(board)

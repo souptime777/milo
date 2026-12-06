@@ -7,7 +7,6 @@ pub struct ThreadState<'a> {
     pub thread_id: usize,
 
     pub node_counter: BatchedAtomicCounter<'a>,
-    pub board: Board,
     pub shared_state: &'a SharedState,
     pub nmp_banned: bool,
 }
@@ -17,7 +16,6 @@ impl<'a> ThreadState<'a> {
 
         Self {
             thread_id: id,
-            board: shared_state.root_board.clone(),
             node_counter: BatchedAtomicCounter::new(&shared_state.nodes),
             shared_state,
             nmp_banned,

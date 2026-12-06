@@ -178,7 +178,7 @@ pub(super) struct ZobristState {
     // The square behind a pawn if it were pushed two squares in the last move.
     pub en_passant: Option<File>,
 
-    // The incrmentally updated hash.
+    // The incrementally updated hash.
     pub hash: u64,
 }
 
