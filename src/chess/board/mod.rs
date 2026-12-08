@@ -4,7 +4,6 @@ pub mod movegen;
 mod zobrist_state;
 
 use crate::*;
-use config::{HALFMOVE_RULE};
 
 use std::{fmt};
 use movegen::*;
@@ -12,6 +11,9 @@ use movegen::*;
 pub use zobrist_state::*;
 pub use movegen::MoveList;
 pub use fen::FenParseError;
+
+// Compile time check to ensure that the board is the expected size
+const _: () = assert!(std::mem::size_of::<Board>() == 224);
 
 /// A chess board.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,46 +63,47 @@ impl Default for Board {
 }
 
 impl Board {
+
     /// Get the [Piece] on a [Square].
     #[inline(always)]
     pub const fn piece_on(&self, sq: Square) -> Option<Piece> {
-        self.state.mailbox()[sq as usize]
-    }
-
-    /// Get the [Bitboard] of a [PieceType].
-    #[inline(always)]
-    pub fn piece_type_bitboard(&self, piece_type: PieceType) -> Bitboard {
-        self.state.piece_type_bitboard(piece_type)
+        self.state.mailbox[sq as usize]
     }
 
     /// Get the [Bitboard] of a [Color].
     #[inline(always)]
     pub const fn color_bitboard(&self, color: Color) -> Bitboard {
-        self.state.color_bitboard(color)
+        self.state.color_bitboards[color as usize]
     }
 
     /// Get the [Bitboard] of a [Piece].
     #[inline(always)]
     pub const fn piece_bitboard(&self, piece: Piece) -> Bitboard {
-        self.state.piece_bitboard(piece)
+        self.state.piece_bitboards[piece as usize]
+    }
+
+    #[inline(always)]
+    pub const fn piece_type_bitboard(&self, piece_type: PieceType) -> Bitboard {
+        let idx = piece_type as usize;
+        Bitboard(self.state.piece_bitboards[idx].0 | self.state.piece_bitboards[idx * 2].0)
     }
 
     /// Get the [Bitboard] of all pieces.
     #[inline(always)]
     pub const fn occupancy(&self) -> Bitboard {
-        self.state.occupancy()
+        self.state.occupancy
     }
 
     /// Get the [CastlingRights] of a [Board].
     #[inline(always)]
     pub const fn castling_rights(&self) -> CastlingRights {
-        self.state.castling_rights()
+        self.state.castling_rights
     }
 
     /// Get the optional en passant [Square] of a [Board].
     #[inline(always)]
     pub const fn en_passant(&self) -> Option<File> {
-        self.state.en_passant()
+        self.state.en_passant
     }
 
     /// Get the side to move.
@@ -124,10 +127,11 @@ impl Board {
     pub const fn in_check(&self) -> bool {
         !self.checkers.is_empty()
     }
+
     /// Get the incrementally updated hash of the board
     #[inline(always)]
-    pub fn hash(&self) -> u64 {
-        self.state.hash()
+    pub const fn hash(&self) -> u64 {
+        self.state.hash
     }
 
     #[inline(always)]

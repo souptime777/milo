@@ -152,7 +152,10 @@ pub enum UciCommand {
     SetOption(SetOptionArgs),
     IsReady,
     UciNewGame,
-    Position(Board),
+    Position {
+        board: Board,
+        moves: Option<Vec<Move>>,
+    },
     Go(GoArgs),
     Stop,
     Quit,
@@ -236,7 +239,9 @@ impl FromStr for UciCommand {
             "position" => {
                 let mut args_iter = args.into_iter();
 
-                let mut board = match args_iter.next() {
+                let mut moves = None;
+
+                let mut start_board = match args_iter.next() {
                     Some("startpos") => Board::default(),
                     Some("fen") => {
                         let fen = args_iter
@@ -257,13 +262,21 @@ impl FromStr for UciCommand {
 
                 match args_iter.next() {
                     Some("moves") => {
+                        let mut mvs = Vec::new();
+                        let mut test = start_board.clone();
+
                         for s in args_iter {
-                            if let Ok(mv) = Move::from_uci(s, &board) {
-                                board.make_move(mv);
-                            } else {
-                                return Err(E::Position(PositionError::InvalidMove(s.to_string())));
+                            match Move::from_uci(s, &test) {
+                                Ok(mv) => {
+                                    mvs.push(mv);
+                                    test.make_move(mv);
+                                }
+                                Err(_) => {
+                                    return Err(E::Position(PositionError::InvalidMove(s.to_string())));
+                                }
                             }
                         }
+                        moves = Some(mvs);
                     }
                     None => {},
                     Some(other) => {
@@ -274,7 +287,7 @@ impl FromStr for UciCommand {
                     }
                 };
 
-                Ok(Cmd::Position(board))
+                Ok(Cmd::Position { board: start_board, moves})
             }
             "go" => {
                 let mut args_iter = args.into_iter().peekable();

@@ -184,9 +184,7 @@ pub(super) struct ZobristState {
 
 impl ZobristState {
 
-    #[inline(always)]
-    pub fn empty() -> Self {
-        Self {
+    pub const EMPTY: Self = Self {
             piece_bitboards: [Bitboard::EMPTY; 12],
             color_bitboards: [Bitboard::EMPTY; 2],
             mailbox: [None; 64],
@@ -200,56 +198,8 @@ impl ZobristState {
             ),
             en_passant: None,
             hash: ZOBRIST.castle_rights[0],
-        }
-    }
-
-    /// Get the [Bitboard] of a [PieceType].
-    #[inline(always)]
-    pub fn piece_type_bitboard(&self, piece_type: PieceType) -> Bitboard {
-        self.piece_bitboards[piece_type as usize] | self.piece_bitboards[piece_type as usize + 6]
-    }
-
-    /// Get the [Bitboard] of a [Color].
-    #[inline(always)]
-    pub const fn color_bitboard(&self, color: Color) -> Bitboard {
-        self.color_bitboards[color as usize]
-    }
-
-    /// Get the [Bitboard] of a [Piece].
-    #[inline(always)]
-    pub const fn piece_bitboard(&self, piece: Piece) -> Bitboard {
-        self.piece_bitboards[piece as usize]
-    }
-
-    /// Get the mailbox.
-    #[inline(always)]
-    pub const fn mailbox(&self) -> &[Option<Piece>; 64] {
-        &self.mailbox
-    }
-
-    /// Get the [Bitboard] of all pieces.
-    #[inline(always)]
-    pub const fn occupancy(&self) -> Bitboard {
-        self.occupancy
-    }
-
-    /// Get the [CastlingRights] of a [Board].
-    #[inline(always)]
-    pub const fn castling_rights(&self) -> CastlingRights {
-        self.castling_rights
-    }
-
-    /// Get the optional en passant [Square] of a [Board].
-    #[inline(always)]
-    pub const fn en_passant(&self) -> Option<File> {
-        self.en_passant
-    }
-
-    /// Get the optional en passant [Square] of a [Board].
-    #[inline(always)]
-    pub fn hash(&self) -> u64 {
-        self.hash
-    }
+        };
+    
 
     /// Check whether this zobrist state is equal to another.
     #[inline(always)]

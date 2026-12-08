@@ -30,3 +30,34 @@ impl<'a> BatchedAtomicCounter<'a> {
         self.buffer = 0;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    #[test]
+    fn batched_counter_works() {
+        let nodes = AtomicU64::new(0);
+        let mut node_counter = BatchedAtomicCounter::new(&nodes);
+
+        let threshold = BatchedAtomicCounter::FLUSH_THRESHOLD;
+
+        // 1. Before threshold, no update
+        for _ in 0..threshold - 1 {
+            node_counter.increment();
+            assert_eq!(nodes.load(Ordering::Acquire), 0);
+            assert!(!node_counter.just_flushed());
+        }
+
+        // 2. After threshold, just updated
+        node_counter.increment();
+        assert_eq!(nodes.load(Ordering::Acquire), BatchedAtomicCounter::FLUSH_THRESHOLD);
+        assert!(node_counter.just_flushed());
+
+        // 3. Next increment, reset flag and still same node count.
+        node_counter.increment();
+        assert_eq!(nodes.load(Ordering::Acquire), BatchedAtomicCounter::FLUSH_THRESHOLD);
+        assert!(!node_counter.just_flushed());
+    }
+}

@@ -22,13 +22,22 @@ use crate::{
     thread_data::ThreadData,
 };
 
-pub fn iterative_deepening(td: &mut ThreadData, target_depth: u8) -> Move {
+pub fn iterative_deepening(td: &mut ThreadData, target_depth: u8) -> (Option<Move>, i16) {
     debug_assert!(target_depth <= MAX_SEARCH_PLIES);
 
-    let root_board = &td.shared_state.root_board;
+    let root_board = td.pos.board().clone();
+
     let mut moves = MoveList::new();
     root_board.generate_moves::<All>(|mv| moves.push_move(mv));
 
+    // Checkmate or stalemate
+    if moves.len() == 0 {
+        return if root_board.in_check() {
+            (None, -MATE_SCORE)
+        } else {
+            (None, 0)
+        }
+    }
 
     let start = Instant::now();
 
@@ -62,13 +71,13 @@ pub fn iterative_deepening(td: &mut ThreadData, target_depth: u8) -> Move {
 
         td.node_counter.flush();
 
-        if td.shared_state.print_search_info {
-            let nodes = td.shared_state.nodes.load(Ordering::Acquire);
+        if td.sd.print_uci_info {
+            let nodes = td.sd.nodes.load(Ordering::Acquire);
             let elapsed = start.elapsed();
 
             let info = UciInfo::new()
                 .depth(depth)
-                .nodes(td.shared_state.nodes.load(Ordering::Acquire))
+                .nodes(td.sd.nodes.load(Ordering::Acquire))
                 .score(UciScore::new(moves[0].score))
                 .currmove(moves[0].mv)
                 .time(elapsed)
@@ -77,13 +86,13 @@ pub fn iterative_deepening(td: &mut ThreadData, target_depth: u8) -> Move {
         }
 
     }
-    moves[0].mv
+    (Some(moves[0].mv), moves[0].score)
 }
 
 pub fn search<
     const IS_PV: bool,
 >(
-    ts: &mut ThreadData,
+    td: &mut ThreadData,
     board: &Board,
     mut alpha: i16,
     beta: i16,
@@ -91,20 +100,20 @@ pub fn search<
     ply: u8,
 ) -> i16 {
 
-    ts.node_counter.increment();
+    td.node_counter.increment();
 
     if depth == 0 {
-        if board.in_check() {
+        if td.pos.board().in_check() {
             depth = 1; // Check extension at depth == 0
         } else {
-            return quiesce(ts, &board, alpha, beta, ply);
+            return quiesce(td, &board, alpha, beta, ply);
         }
     }
     if ply >= MAX_SEARCH_PLIES {
         return evaluate(board);
     }
 
-    let mut picker = MovePicker::new(board, None);
+    let mut picker = MovePicker::new(td.pos.board(), None);
 
     // First move
     let mut best_score = if let Some(first_mv) = picker.next() {
@@ -112,7 +121,7 @@ pub fn search<
         board.make_move(first_mv);
 
         // search with current window
-        let score = -search::<IS_PV>(ts, &board, -beta, -alpha, depth - 1, ply + 1);
+        let score = -search::<IS_PV>(td, &board, -beta, -alpha, depth - 1, ply + 1);
 
         if score >= beta {
             return score;
@@ -124,10 +133,10 @@ pub fn search<
         score
     } else {
         // Terminal state (check or stalemate)
-        if board.in_check() {
-            return -MATE_SCORE + (ply as i16); // Prefer faster mates
+        return if board.in_check() {
+            -MATE_SCORE + (ply as i16) // Prefer faster mates
         } else {
-            return 0; // Stalemate
+            0 // Stalemate
         }
     };
 
@@ -137,11 +146,11 @@ pub fn search<
         board.make_move(mv);
 
         // Search with 0 width window
-        let mut score = -search::<false>(ts, &board, -alpha - 1, -alpha, depth - 1, ply + 1);
+        let mut score = -search::<false>(td, &board, -alpha - 1, -alpha, depth - 1, ply + 1);
 
         // Research with full window if it beat alpha and we are in a PV node
         if IS_PV && score > alpha && score < beta{
-            score = -search::<true>(ts, &board, -beta, -alpha, depth - 1, ply + 1);
+            score = -search::<true>(td, &board, -beta, -alpha, depth - 1, ply + 1);
         }
 
         if score >= beta {

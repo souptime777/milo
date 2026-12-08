@@ -8,6 +8,7 @@ pub mod search;
 pub mod thread_data;
 pub mod search_data;
 pub mod parameters;
+pub mod time_management;
 
 
 

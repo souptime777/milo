@@ -27,7 +27,7 @@ impl FromStr for Board {
         let fullmove_field = fields.next().ok_or(FenParseError::MissingField)?;
 
         let mut current_piece_idx = 0;
-        let mut zobrist = ZobristState::empty();
+        let mut zobrist = ZobristState::EMPTY;
 
 
 

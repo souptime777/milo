@@ -16,7 +16,6 @@ pub use chess::{
 
 pub mod config {
     pub const MAX_SEARCH_PLIES: u8 = 255;
-    pub const MAX_QUIESCE_PLIES: u8 = 16;
     pub const HALFMOVE_RULE: u8 = 100;
     pub const MATE_BOUND: i16 = 31000;
     pub const MATE_SCORE: i16 = 32000;
