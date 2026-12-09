@@ -1,7 +1,7 @@
 mod moves;
 mod magic_data;
 
-use crate::*;
+use crate::chess::*;
 
 pub use crate::chess::movelist::*;
 pub use moves::*;
@@ -20,7 +20,7 @@ pub trait GenType {
 }
 
 pub mod gen_type {
-    use crate::GenType;
+    use crate::chess::GenType;
 
     pub struct All;
     impl GenType for All {
@@ -39,36 +39,36 @@ pub mod gen_type {
     }
 }
 
-impl Board {
+impl Position {
     /// Gets a bitboard of the locations of attacking pieces
     pub fn attackers_to(&self, sq: Square, enemy_color: Color) -> Bitboard {
         let mut attackers = Bitboard::EMPTY;
 
         // Pawn attacks
-        attackers |= get_pawn_attacks(sq, !enemy_color) & self.piece_bitboard(Piece::new(PieceType::Pawn, enemy_color));
+        attackers |= get_pawn_attacks(sq, !enemy_color) & self.pieces(Piece::new(PieceType::Pawn, enemy_color));
 
         // Knight attacks
-        attackers |= get_knight_attacks(sq) & self.piece_bitboard(Piece::new(PieceType::Knight, enemy_color));
+        attackers |= get_knight_attacks(sq) & self.pieces(Piece::new(PieceType::Knight, enemy_color));
 
         // Bishop-like attacks
-        attackers |= get_bishop_attacks(sq, self.occupancy()) & (
-            self.piece_bitboard(Piece::new(PieceType::Bishop, enemy_color))
-            | self.piece_bitboard(Piece::new(PieceType::Queen, enemy_color))
+        attackers |= get_bishop_attacks(sq, self.occupancy) & (
+            self.colored_pieces(enemy_color, PieceType::Bishop)
+            | self.colored_pieces(enemy_color, PieceType::Queen)
         );
 
         // Rook-like attacks
-        attackers |= get_rook_attacks(sq, self.occupancy()) & (
-            self.piece_bitboard(Piece::new(PieceType::Rook, enemy_color))
-            | self.piece_bitboard(Piece::new(PieceType::Queen, enemy_color))
+        attackers |= get_rook_attacks(sq, self.occupancy) & (
+            self.colored_pieces(enemy_color, PieceType::Bishop)
+            | self.colored_pieces(enemy_color, PieceType::Queen)
         );
 
         // King attacks
-        attackers |= get_king_attacks(sq) & self.piece_bitboard(Piece::new(PieceType::King, enemy_color));
+        attackers |= get_king_attacks(sq) & self.colored_pieces(enemy_color, PieceType::King);
         attackers
     }
     #[inline(always)]
     fn target_squares<const IN_CHECK: bool, T: GenType>(&self) -> Bitboard {
-        let color = self.side_to_move();
+        let color = self.side_to_move;
 
         let targets = if IN_CHECK {
             let checker = self.checkers.first_square_unchecked();
@@ -80,10 +80,10 @@ impl Board {
 
         let mut gen_type_mask = Bitboard::EMPTY;
         if T::CAPTURES {
-            gen_type_mask |= self.color_bitboard(!color);
+            gen_type_mask |= self.colors(!color);
         }
         if T::QUIETS {
-            gen_type_mask |= !self.occupancy();
+            gen_type_mask |= !self.occupancy;
         }
 
         targets & gen_type_mask
@@ -93,13 +93,13 @@ impl Board {
         const IN_CHECK: bool, T: GenType, F
     >(&self, mut callback: F)
     where F: FnMut(Move), {
-        let color = self.side_to_move();
+        let color = self.side_to_move;
         let piece = Piece::new(PieceType::Pawn, color);
-        let pieces = self.piece_bitboard(piece);
+        let pieces = self.pieces(piece);
         let our_king = self.king_square(color);
-        let their_pieces = self.color_bitboard(!color);
+        let their_pieces = self.colors(!color);
         let pinned = self.pinned;
-        let blockers = self.occupancy();
+        let blockers = self.occupancy;
         let targets = self.target_squares::<IN_CHECK, T>();
         let our_seventh = Rank::Seventh.from_perspective(color).bitboard();
 
@@ -223,13 +223,13 @@ impl Board {
             }
         }
 
-        if T::CAPTURES && let Some(en_passant) = self.en_passant() {
+        if T::CAPTURES && let Some(en_passant) = self.en_passant {
 
             let dest = Square::new(en_passant, Rank::Sixth.from_perspective(color));
             let victim = Square::new(en_passant, Rank::Fifth.from_perspective(color));
 
             if IN_CHECK { // Make sure EP is valid if we're in check
-                let checker = self.checkers().first_square_unchecked();
+                let checker = self.checkers.first_square_unchecked();
 
                 if checker != victim
                     && (get_between_rays(checker, our_king) & dest.bitboard()).is_empty()
@@ -240,11 +240,11 @@ impl Board {
 
             let their_queen = Piece::new(PieceType::Queen, !color);
             let their_bishop_likes = 
-                self.piece_bitboard(Piece::new(PieceType::Bishop, !color)) |
-                self.piece_bitboard(their_queen);
+                self.pieces(Piece::new(PieceType::Bishop, !color)) |
+                self.pieces(their_queen);
             let their_rook_likes =
-                self.piece_bitboard(Piece::new(PieceType::Rook, !color)) |
-                self.piece_bitboard(their_queen);
+                self.pieces(Piece::new(PieceType::Rook, !color)) |
+                self.pieces(their_queen);
             
             for piece in get_pawn_attacks(dest, !color) & pieces {
                 // Simulate the en passant, doing a ray check first to avoid magic lookups.
@@ -269,12 +269,12 @@ impl Board {
         const IN_CHECK: bool, T: GenType, F
     >(&self, mut callback: F)
     where F: FnMut(Move), {
-        let color = self.side_to_move();
+        let color = self.side_to_move;
         let piece = Piece::new(PieceType::Knight, color);
-        let pieces = self.piece_bitboard(piece);
+        let pieces = self.pieces(piece);
         let pinned = self.pinned;
         let targets = self.target_squares::<IN_CHECK, T>();
-        let their_pieces = self.color_bitboard(!color);
+        let their_pieces = self.colors(!color);
 
         for piece in pieces & !pinned {
             let to_squares = get_knight_attacks(piece) & targets;
@@ -303,13 +303,13 @@ impl Board {
         const IN_CHECK: bool, T: GenType, F
     >(&self, mut callback: F)
     where F: FnMut(Move), {
-        let color = self.side_to_move();
+        let color = self.side_to_move;
         let piece = Piece::new(PieceType::Bishop, color);
-        let pieces = self.piece_bitboard(piece);
-        let their_pieces = self.color_bitboard(!color);
+        let pieces = self.pieces(piece);
+        let their_pieces = self.colors(!color);
         let our_king = self.king_square(color);
         let pinned = self.pinned;
-        let blockers = self.occupancy();
+        let blockers = self.occupancy;
         let targets = self.target_squares::<IN_CHECK, T>();
 
         // Generate for non-pinned pieces
@@ -368,13 +368,13 @@ impl Board {
         const IN_CHECK: bool, T: GenType, F
     >(&self, mut callback: F)
     where F: FnMut(Move), {
-        let color = self.side_to_move();
+        let color = self.side_to_move;
         let piece = Piece::new(PieceType::Rook, color);
-        let pieces = self.piece_bitboard(piece);
-        let their_pieces = self.color_bitboard(!color);
+        let pieces = self.pieces(piece);
+        let their_pieces = self.colors(!color);
         let our_king = self.king_square(color);
         let pinned = self.pinned;
-        let blockers = self.occupancy();
+        let blockers = self.occupancy;
         let targets = self.target_squares::<IN_CHECK, T>();
 
         // Generate for non-pinned pieces
@@ -433,13 +433,13 @@ impl Board {
         const IN_CHECK: bool, T: GenType, F
     >(&self, mut callback: F)
     where F: FnMut(Move), {
-        let color = self.side_to_move();
+        let color = self.side_to_move;
         let piece = Piece::new(PieceType::Queen, color);
-        let pieces = self.piece_bitboard(piece);
-        let their_pieces = self.color_bitboard(!color);
+        let pieces = self.pieces(piece);
+        let their_pieces = self.colors(!color);
         let our_king = self.king_square(color);
         let pinned = self.pinned;
-        let blockers = self.occupancy();
+        let blockers = self.occupancy;
         let targets = self.target_squares::<IN_CHECK, T>();
 
         // Generate for non-pinned pieces
@@ -496,32 +496,32 @@ impl Board {
 
     #[inline(always)]
     fn is_king_safe(&self, square: Square) -> bool {
-        let color = self.side_to_move();
-        let blockers = self.occupancy() 
-            ^ self.piece_bitboard(Piece::new(PieceType::King, color))
+        let color = self.side_to_move;
+        let blockers = self.occupancy 
+            ^ self.pieces(Piece::new(PieceType::King, color))
             | square.bitboard();
             if !(get_pawn_attacks(square, color)
-            & self.piece_bitboard(Piece::new(PieceType::Pawn, !color))).is_empty() {
+            & self.pieces(Piece::new(PieceType::Pawn, !color))).is_empty() {
                 return false;
             }
             if !(get_knight_attacks(square) 
-            & self.piece_bitboard(Piece::new(PieceType::Knight, !color))).is_empty() {
+            & self.pieces(Piece::new(PieceType::Knight, !color))).is_empty() {
                 return false;
             }
             if !(get_bishop_attacks(square, blockers) & (
-                self.piece_bitboard(Piece::new(PieceType::Bishop, !color))
-                | self.piece_bitboard(Piece::new(PieceType::Queen, !color))
+                self.pieces(Piece::new(PieceType::Bishop, !color))
+                | self.pieces(Piece::new(PieceType::Queen, !color))
             )).is_empty() {
                 return false;
             }
             if !(get_rook_attacks(square, blockers) & (
-                self.piece_bitboard(Piece::new(PieceType::Rook, !color))
-                | self.piece_bitboard(Piece::new(PieceType::Queen, !color))
+                self.pieces(Piece::new(PieceType::Rook, !color))
+                | self.pieces(Piece::new(PieceType::Queen, !color))
             )).is_empty() {
                 return false;
             }
             if !(get_king_attacks(square)
-            & self.piece_bitboard(Piece::new(PieceType::King, !color))).is_empty() {
+            & self.pieces(Piece::new(PieceType::King, !color))).is_empty() {
                 return false
             }
 
@@ -529,12 +529,12 @@ impl Board {
     }
     #[inline(always)]
     fn can_castle(&self, rook: File, king_dest: File) -> bool {
-        let color = self.side_to_move();
+        let color = self.side_to_move;
         let backrank = Rank::First.from_perspective(color);
         let rook = Square::new(rook, backrank);
         let king = self.king_square(color);
         let king_dest = Square::new(king_dest, backrank);
-        let blockers = self.occupancy() ^ king.bitboard() ^ rook.bitboard();
+        let blockers = self.occupancy ^ king.bitboard() ^ rook.bitboard();
         let king_to_rook = get_between_rays(king, rook);
         let king_to_dest = get_between_rays(king, king_dest);
 
@@ -549,16 +549,16 @@ impl Board {
         const IN_CHECK: bool, T: GenType, F
     >(&self, mut callback: F)
     where F: FnMut(Move), {
-        let color = self.side_to_move();
+        let color = self.side_to_move;
         let our_king = self.king_square(color);
-        let their_pieces = self.color_bitboard(!color);
+        let their_pieces = self.colors(!color);
 
         let mut targets = Bitboard::EMPTY;
         if T::CAPTURES {
             targets |= their_pieces;
         }
         if T::QUIETS {
-            targets |= !self.occupancy();
+            targets |= !self.occupancy;
         }
         let to_squares = get_king_attacks(our_king) & targets;
 
@@ -581,7 +581,7 @@ impl Board {
             }
         }
 
-        let rights = self.castling_rights().color_rights(color);
+        let rights = self.castling_rights.color_rights(color);
         if T::QUIETS && !IN_CHECK && rights.any() {
             let back_rank = Rank::First.from_perspective(color);
             if rights.kingside {
@@ -626,7 +626,7 @@ impl Board {
         T: GenType
     >(&self, mut callback: impl FnMut(Move)) {
 
-        match self.checkers().len() {
+        match self.checkers.len() {
             0 => self.add_all_moves::<false, T, _>(&mut callback),
             1 => self.add_all_moves::<true, T, _>(&mut callback),
             2 => self.add_king_moves::<true, T, _>(&mut callback),
@@ -637,7 +637,14 @@ impl Board {
 
 
     /// Check that a move is legal for a certain position.
-    pub fn is_legal(&self, mv: Move) -> bool {
+    pub fn is_pseudo_legal(&self, mv: Move) -> bool {
         todo!();
+    }
+}
+
+impl Board {
+    #[inline(always)]
+    pub fn generate_moves<T: GenType>(&self, callback: impl FnMut(Move)) {
+        self.position().generate_moves::<T>(callback);
     }
 }

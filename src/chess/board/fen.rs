@@ -1,4 +1,4 @@
-use crate::{chess::board::ZobristState, *};
+use crate::chess::{*};
 
 use std::str::FromStr;
 
@@ -15,81 +15,25 @@ pub enum FenParseError {
 
 impl FromStr for Board {
     type Err = FenParseError;
-
+    
     fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let pos = Position::from_str(s)?;
+
         let mut fields = s.split_whitespace();
-
-        let position_field = fields.next().ok_or(FenParseError::MissingField)?;
-        let side_to_move_field = fields.next().ok_or(FenParseError::MissingField)?;
-        let castling_rights_field = fields.next().ok_or(FenParseError::MissingField)?;
-        let ep_square_field = fields.next().ok_or(FenParseError::MissingField)?;
-        let halfmove_field = fields.next().ok_or(FenParseError::MissingField)?;
-        let fullmove_field = fields.next().ok_or(FenParseError::MissingField)?;
-
-        let mut current_piece_idx = 0;
-        let mut zobrist = ZobristState::EMPTY;
-
-
-
-        for char in position_field.chars() {
-            if let Ok(piece) = Piece::try_from(char) {
-                let sq = Square::ALL[current_piece_idx];
-
-                zobrist.xor_square(piece, sq);
-
-                current_piece_idx += 1;
-            } else if let Some(digit) = char.to_digit(9) {
-                current_piece_idx += digit as usize;
-            }
-        }
-
-        let side_to_move = side_to_move_field
-            .parse::<Color>()
-            .map_err(|_| FenParseError::InvalidSideToMove)?;
-
-        if zobrist.side_to_move != side_to_move {
-            zobrist.toggle_side_to_move();
-        }
-
-        let castling_rights = CastlingRights::new(
-            castling_rights_field.contains('K'),
-            castling_rights_field.contains('Q'),
-            castling_rights_field.contains('k'),
-            castling_rights_field.contains('q'),
-        );
-
-        zobrist.set_castling_rights(castling_rights);
-
-        let ep_file = match ep_square_field {
-            "-" => None,
-            _ => Some(
-                ep_square_field
-                    .parse::<Square>()
-                    .map_err(|_| FenParseError::InvalidEpSquare)?.file(),
-            ),
-        };
-
-        zobrist.set_en_passant(ep_file);
-
-        let halfmove_clock = halfmove_field
-            .parse::<u8>()
-            .map_err(|_| FenParseError::InvalidHalfmoves)?;
-
-        let fullmove_clock = fullmove_field
-            .parse::<u16>()
+            
+        let fullmove_field = fields
+            .nth(5)
+            .ok_or(FenParseError::MissingField)?
+            .parse()
             .map_err(|_| FenParseError::InvalidFullmoves)?;
 
-        let mut board: Self = Self {
-            checkers: Bitboard::EMPTY,
-            pinned: Bitboard::EMPTY,
-            state: zobrist,
-            halfmove_clock,
-            fullmove_clock,
-        };
-        board.update_checkers_and_pinned();
-        
+        let mut board = Self::from(pos);
+        board.fullmove_clock = fullmove_field;
+            
         Ok(board)
     }
+    
+    
 }
 
 impl Board {
@@ -179,9 +123,9 @@ impl Board {
 
         fen.push_str(ep_square); // En passant square
         fen.push(' '); // Space separator
-        fen.push_str(&self.halfmove_clock.to_string()); // Halfmoves
+        fen.push_str(&self.halfmove_clock().to_string()); // Halfmoves
         fen.push(' '); // Space separator
-        fen.push_str(&self.fullmove_clock.to_string()); // Fullmoves
+        fen.push_str(&self.fullmove_clock().to_string()); // Fullmoves
 
         fen
     }

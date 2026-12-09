@@ -1,8 +1,8 @@
-use crate::*;
+use crate::chess::*;
 use std::fmt;
 use std::str::FromStr;
 
-crate::chess::helpers::define_enum! {
+helpers::define_enum! {
     /// An enum representing any one square on a board.
     #[rustfmt::skip]
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

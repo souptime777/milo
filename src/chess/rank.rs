@@ -1,6 +1,6 @@
-use crate::*;
+use crate::chess::*;
 
-crate::chess::helpers::define_enum! {
+helpers::define_enum! {
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
     /// An enum representing any one file (column) on a board.
     pub enum Rank {
@@ -33,7 +33,7 @@ impl TryFrom<u64> for Rank {
     }
 }
 
-crate::chess::helpers::enum_char_conv! {
+helpers::enum_char_conv! {
     Rank, RankParseError {
         First = '1',
         Second = '2',

@@ -1,7 +1,6 @@
 use std::fmt;
-
+use crate::chess::*;
 use crate::chess::uci::{UciMove, UciMoveParseError};
-use crate::*;
 
 /// A chess move.
 ///

@@ -1,1 +1,0 @@
-pub const MVVLVA_BADNESS_THRESHOLD: i16 = -60;

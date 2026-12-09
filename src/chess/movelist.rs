@@ -1,6 +1,6 @@
 use std::{fmt::Display, ops::{Deref, DerefMut}, slice};
 
-use crate::*;
+use crate::chess::*;
 use arrayvec::ArrayVec;
 
 const MAX_MOVES_PER_POSITION: usize = 256;

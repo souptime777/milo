@@ -1,4 +1,4 @@
-use crate::*;
+use crate::chess::*;
 
 use super::magic_data::*;
 
@@ -246,7 +246,7 @@ pub fn get_rook_attacks(sq: Square, occupancy: Bitboard) -> Bitboard{
     // PEXT
     #[cfg(feature = "pext")]
     let table_idx = unsafe { 
-        (core::arch::x86_64::_pext_u64(blockers, mask)) as usize + offset
+        core::arch::x86_64::_pext_u64(blockers, mask) as usize + offset
     };
 
     // Plain magics fallback
@@ -275,7 +275,7 @@ pub fn get_bishop_attacks(sq: Square, occupancy: Bitboard) -> Bitboard{
     // PEXT
     #[cfg(feature = "pext")]
     let table_idx = unsafe { 
-        (core::arch::x86_64::_pext_u64(blockers, mask)) as usize + offset
+        core::arch::x86_64::_pext_u64(blockers, mask) as usize + offset
     };
 
     // Plain magics fallback

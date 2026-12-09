@@ -1,6 +1,6 @@
-use milo_core::{Board, GenType, Move, MoveList, PieceType};
-use milo_core::movegen::ScoredMove;
-use crate::parameters::MVVLVA_BADNESS_THRESHOLD;
+use crate::chess::{Board, GenType, Move, MoveList, PieceType, Position};
+use crate::chess::movegen::ScoredMove;
+use crate::config::parameters::MVVLVA_BADNESS_THRESHOLD;
 
 const MVV_LVA_VALUES: [i16; 6] = [
     100,
@@ -39,19 +39,19 @@ impl GenType for Quiets {
     const UNDER_PROMO: bool = true;
 }
 
-pub struct MovePicker<'a> {
-    board: &'a Board,
+pub struct MovePicker {
+    pos: Position,
     stage: Stage,
     buffer: MoveList,
     bad_captures: MoveList,
     tt_mv: Option<Move>,
 }
 
-impl<'a> MovePicker<'a> {
-    pub fn new(board: &'a Board, tt_mv: Option<Move>) -> Self {
+impl MovePicker {
+    pub fn new(board: & Board, tt_mv: Option<Move>) -> Self {
 
         Self {
-            board,
+            pos: *board.position(),
             stage: Stage::TranspositionTableMove,
             buffer: MoveList::new(),
             bad_captures: MoveList::new(),
@@ -59,7 +59,7 @@ impl<'a> MovePicker<'a> {
         }
     }
 
-    pub fn new_quiesce(board: &'a Board) -> Self {
+    pub fn new_quiesce(board: &Board) -> Self {
         let mut buffer = MoveList::new();
 
         // MVV-LVA, generate only captures.
@@ -78,7 +78,7 @@ impl<'a> MovePicker<'a> {
         });
 
         Self {
-            board,
+            pos: *board.position(),
             buffer,
             bad_captures: MoveList::new(),
             stage: Stage::Quiesce,
@@ -100,14 +100,14 @@ impl<'a> MovePicker<'a> {
         }
         if self.stage == Stage::CaptureGeneration {
             // MVV-LVA, with promo priority
-            self.board.generate_moves::<Captures>(|mv| {
+            self.pos.generate_moves::<Captures>(|mv| {
                 // Exit early if we hit the ttable move
                 if Some(mv) == self.tt_mv {
                     return
                 }
-                let attacker = MVV_LVA_VALUES[self.board.piece_on(mv.from()).unwrap().piece_type() as usize];
+                let attacker = MVV_LVA_VALUES[self.pos.piece_on(mv.from()).unwrap().piece_type() as usize];
                 // If to square is empty then it's either en passant, or promo which would take priority anyway.
-                let victim = MVV_LVA_VALUES[self.board.piece_on(mv.to()).map_or(PieceType::Pawn, |p| p.piece_type()) as usize];
+                let victim = MVV_LVA_VALUES[self.pos.piece_on(mv.to()).map_or(PieceType::Pawn, |p| p.piece_type()) as usize];
 
                 let promo = (mv.is_promotion() as i16) * 1000; // Add priority to promotion
                 let score = promo + victim - attacker;
@@ -125,7 +125,7 @@ impl<'a> MovePicker<'a> {
             if let Some(mv) = self.buffer.pop_best() {
                 return Some(mv);
             } else {
-                self.board.generate_moves::<Quiets>(|mv| {
+                self.pos.generate_moves::<Quiets>(|mv| {
                     // Exit early if we hit the ttable move
                     if Some(mv) == self.tt_mv {
                         return

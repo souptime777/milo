@@ -1,37 +1,35 @@
 mod fen;
-mod make_move;
 pub mod movegen;
-mod zobrist_state;
+mod position;
 
-use crate::*;
+use crate::chess::*;
 
 use std::{fmt};
-use movegen::*;
-
-pub use zobrist_state::*;
+pub use position::*;
 pub use movegen::MoveList;
 pub use fen::FenParseError;
-
-// Compile time check to ensure that the board is the expected size
-const _: () = assert!(std::mem::size_of::<Board>() == 224);
+use crate::config::HALFMOVE_RULE;
 
 /// A chess board.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Board {
     // Inner values
-    state: ZobristState,
+    history: [Position; 1024],
 
-    // A bitboard of the pieces checking the king.
-    checkers: Bitboard,
-
-    // A bitboard of pinned pieces
-    pinned: Bitboard,
-
-    // The amount moves since the last capture or pawn move.
-    halfmove_clock: u8,
+    // The index into history for the current position
+    ply: usize,
 
     // The amount of full moves that have been played by both players
     fullmove_clock: u16,
+}
+
+impl From<Position> for Board {
+    fn from(pos: Position) -> Self {
+        let mut history = [Position::EMPTY; 1024];
+        history[0] = pos;
+
+        Self { history, ply: 0, fullmove_clock: 0 }
+    }
 }
 
 impl fmt::Display for Board {
@@ -64,140 +62,173 @@ impl Default for Board {
 
 impl Board {
 
+    /// Get the current [Position].
+    #[inline(always)]
+    pub fn position(&self) -> &Position {
+        unsafe { self.history.get_unchecked(self.ply) }
+    }
+
     /// Get the [Piece] on a [Square].
     #[inline(always)]
-    pub const fn piece_on(&self, sq: Square) -> Option<Piece> {
-        self.state.mailbox[sq as usize]
+    pub fn piece_on(&self, sq: Square) -> Option<Piece> {
+        self.position().mailbox[sq as usize]
     }
 
     /// Get the [Bitboard] of a [Color].
     #[inline(always)]
-    pub const fn color_bitboard(&self, color: Color) -> Bitboard {
-        self.state.color_bitboards[color as usize]
+    pub fn colors(&self, color: Color) -> Bitboard {
+        self.position().colors[color as usize]
     }
 
     /// Get the [Bitboard] of a [Piece].
     #[inline(always)]
-    pub const fn piece_bitboard(&self, piece: Piece) -> Bitboard {
-        self.state.piece_bitboards[piece as usize]
+    pub fn pieces(&self, piece: Piece) -> Bitboard {
+        self.position().pieces(piece)
     }
 
     #[inline(always)]
-    pub const fn piece_type_bitboard(&self, piece_type: PieceType) -> Bitboard {
-        let idx = piece_type as usize;
-        Bitboard(self.state.piece_bitboards[idx].0 | self.state.piece_bitboards[idx * 2].0)
+    pub fn pieces_of_type(&self, piece_type: PieceType) -> Bitboard {
+        self.position().pieces_of_type(piece_type)
+    }
+
+    #[inline(always)]
+    pub fn colored_pieces(&self, color: Color, piece_type: PieceType) -> Bitboard {
+        self.position().colored_pieces(color, piece_type)
     }
 
     /// Get the [Bitboard] of all pieces.
     #[inline(always)]
-    pub const fn occupancy(&self) -> Bitboard {
-        self.state.occupancy
+    pub fn occupancy(&self) -> Bitboard {
+        self.position().occupancy
     }
 
     /// Get the [CastlingRights] of a [Board].
     #[inline(always)]
-    pub const fn castling_rights(&self) -> CastlingRights {
-        self.state.castling_rights
+    pub fn castling_rights(&self) -> CastlingRights {
+        self.position().castling_rights
     }
 
     /// Get the optional en passant [Square] of a [Board].
     #[inline(always)]
-    pub const fn en_passant(&self) -> Option<File> {
-        self.state.en_passant
+    pub fn en_passant(&self) -> Option<File> {
+        self.position().en_passant
     }
 
     /// Get the side to move.
     #[inline(always)]
-    pub const fn side_to_move(&self) -> Color {
-        self.state.side_to_move
+    pub fn side_to_move(&self) -> Color {
+        self.position().side_to_move
     }
 
     /// Get the halfmove clock of a [Board]
     #[inline(always)]
-    pub const fn halfmove_clock(&self) -> u8 {
-        self.halfmove_clock
+    pub fn halfmove_clock(&self) -> u8 {
+        self.position().halfmove_clock
     }
 
     /// Get the fullmove clock of a [Board]
     #[inline(always)]
-    pub const fn fullmove_clock(&self) -> u16 {
+    pub fn fullmove_clock(&self) -> u16 {
         self.fullmove_clock
     }
+
     #[inline(always)]
-    pub const fn in_check(&self) -> bool {
-        !self.checkers.is_empty()
+    pub fn in_check(&self) -> bool {
+        !self.checkers().is_empty()
     }
 
     /// Get the incrementally updated hash of the board
     #[inline(always)]
-    pub const fn hash(&self) -> u64 {
-        self.state.hash
+    pub fn hash(&self) -> u64 {
+        self.position().hash
     }
 
     #[inline(always)]
     pub fn compute_full_hash(&self) -> u64 {
-        self.state.compute_full_hash()
+        self.position().compute_full_hash()
     }
 
     /// Check whether a board is exactly equal 
     /// 
-    /// Slower that comparing hash, but guarantees no collisions.
+    /// Slower than comparing hash, but guarantees no collisions.
     /// Only counts position, not clocks.
     #[inline(always)]
-    pub fn is_equal(&self, other: &Board) -> bool {
-        self.state.state_is_equal(&other.state)
+    pub fn position_is_equal(&self, other: &Board) -> bool {
+        self.position().is_equal(&other.position())
     }
 
     /// Get a Bitboard of the checking pieces.
     #[inline(always)]
     pub fn checkers(&self) -> Bitboard {
-        self.checkers
+        self.position().checkers
     }
 
     /// Get a Bitboard of the pinned pieces
     #[inline(always)]
     pub fn pinned(&self) -> Bitboard {
-        self.pinned
+        self.position().pinned
     }
 
-    /// Get the square of the king
-    pub const fn king_square(&self, color: Color) -> Square {
-        unsafe {
-            std::mem::transmute(
-                self.state.piece_bitboards[color as usize * 6 + 5]
-                    .0
-                    .trailing_zeros() as u8,
-            )
-        }
-    }
-
-    /// Update checker bitboard
     #[inline(always)]
-    fn update_checkers_and_pinned(&mut self) {
-        self.checkers = Bitboard::EMPTY;
-        self.pinned = Bitboard::EMPTY;
+    pub fn king_square(&self, color: Color) -> Square {
+        self.position().king_square(color)
+    }
 
-        let their_color = !self.side_to_move();
+    #[inline(always)]
+    pub fn halfmove_rule_applies(&self) -> bool {
+        self.position().halfmove_clock >= HALFMOVE_RULE
+    }
 
-        let our_king = self.king_square(!their_color);
-        let their_attackers = (get_bishop_rays(our_king)
-            & (self.piece_bitboard(Piece::new(PieceType::Bishop, their_color))
-                | self.piece_bitboard(Piece::new(PieceType::Queen, their_color))))
-            | (get_rook_rays(our_king)
-                & (self.piece_bitboard(Piece::new(PieceType::Rook, their_color))
-                    | self.piece_bitboard(Piece::new(PieceType::Queen, their_color))));
+    pub fn is_repetition(&self, reps: usize) -> bool {
+        if self.ply < reps * 2 {
+            return false;
+        }
+        let last_reversible = self.ply - (self.halfmove_clock() as usize);
+        let hash = self.hash();
 
-        for square in their_attackers {
-            let between = get_between_rays(square, our_king) & self.occupancy();
+        let mut count: usize = 0;
 
-            match between.0.count_ones() {
-                0 => self.checkers |= square.bitboard(),
-                1 => self.pinned |= between,
-                _ => {}
+        for i in (last_reversible..=(self.ply - 2)).rev().step_by(2) {
+
+            // SAFETY: all values in the range must be valid.
+            if unsafe { self.history.get_unchecked(i).hash } == hash {
+                count += 1;
+                if count == reps {
+                    return true;
+                }
             }
         }
+        false
+    }
 
-        self.checkers |= get_pawn_attacks(our_king, !their_color) & self.piece_bitboard(Piece::new(PieceType::Pawn, their_color));
-        self.checkers |= get_knight_attacks(our_king) & self.piece_bitboard(Piece::new(PieceType::Knight, their_color));
+    #[inline(always)]
+    pub fn make_move(&mut self, mv: Move) {
+        debug_assert!(self.ply < 1023);
+        let mut pos = *self.position();
+        pos.make_move(mv);
+
+        self.ply += 1;
+
+        unsafe { *self.history.get_unchecked_mut(self.ply) = pos };
+    }
+
+    #[inline(always)]
+    pub fn try_null_move(&mut self) -> bool {
+        debug_assert!(self.ply < 1023);
+        let mut pos = *self.position();
+        if !pos.try_null_move() {
+            return false;
+        };
+
+        self.ply += 1;
+
+        unsafe { *self.history.get_unchecked_mut(self.ply) = pos };
+        true
+    }
+
+    #[inline(always)]
+    pub fn unmake_move(&mut self) {
+        debug_assert!(self.ply > 0);
+        self.ply -= 1;
     }
 }

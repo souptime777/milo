@@ -1,4 +1,4 @@
-use milo_core::*;
+use crate::chess::*;
 pub const PIECE_VALUES: [[i32; 6]; 2] = [[82, 337, 365, 477, 1025, 0], [94, 281, 297, 512, 936, 0]];
 // access with PST[phase][piece][square];
 pub const PST: [[[i32; 64]; 6]; 2] = [
@@ -92,27 +92,28 @@ pub const PST: [[[i32; 64]; 6]; 2] = [
         ],
     ],
 ];
-pub fn evaluate(board: &Board) -> i16 {
+pub fn evaluate(pos: &Position) -> i16 {
     const MAX_PHASE: i32 = 256;
-    fn get_phase(board: &Board) -> i32 {
-        ((board.piece_type_bitboard(PieceType::Knight).len() * 10
-            + board.piece_type_bitboard(PieceType::Bishop).len() * 10
-            + board.piece_type_bitboard(milo_core::PieceType::Rook).len() * 24
-            + board.piece_type_bitboard(milo_core::PieceType::Queen).len() * 40) as i32)
+    #[inline(always)]
+    fn get_phase(pos: &Position) -> i32 {
+        ((pos.pieces_of_type(PieceType::Knight).len() * 10
+            + pos.pieces_of_type(PieceType::Bishop).len() * 10
+            + pos.pieces_of_type(PieceType::Rook).len() * 24
+            + pos.pieces_of_type(PieceType::Queen).len() * 40) as i32)
             .min(MAX_PHASE)
     }
 
-    let phase = get_phase(board);
+    let phase = get_phase(pos);
 
     let mut mg: i32 = 0;
     let mut eg: i32 = 0;
-    let us = board.side_to_move();
+    let us = pos.side_to_move;
 
     for color in Color::ALL {
         let sign = (color == us) as i32 * 2 - 1;
         for piece_type in PieceType::ALL {
             let piece = Piece::new(piece_type, color);
-            let piece_bb = board.piece_bitboard(piece);
+            let piece_bb = pos.pieces(piece);
             let piece_amount = piece_bb.len() as i32;
 
             mg += sign * PIECE_VALUES[0][piece_type as usize] * piece_amount;

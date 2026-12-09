@@ -1,4 +1,4 @@
-use crate::*;
+use crate::chess::*;
 crate::chess::helpers::define_enum! {
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
     /// An enum representing any one file (column) on a board.

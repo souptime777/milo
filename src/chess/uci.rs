@@ -3,12 +3,14 @@ use std::str::FromStr;
 use std::time::Duration;
 use arrayvec::ArrayVec;
 use crate::{
-    *,
-    movegen::gen_type::All,
+    chess::{
+        *,
+        movegen::gen_type::All,
+    },
     config::{
         MATE_SCORE,
-        MATE_BOUND
-    }
+        MATE_BOUND,
+    },
 };
 
 /// A Move parsed from UCI, without a flag.

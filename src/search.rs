@@ -1,31 +1,29 @@
 use std::sync::atomic::Ordering;
 use std::time::Instant;
-use milo_core::{
-    config::{
-        MAX_SEARCH_PLIES,
-        MATE_SCORE,
-        INF,
-    },
-    Board,
-    Move,
-    MoveList,
-    movegen::gen_type::All
-    };
 
-use milo_core::uci::{UciInfo, UciScore};
+use crate::chess::uci::{UciInfo, UciScore};
 use crate::{
-    movepicker::{
-        MovePicker,
+    chess::{
+        Board,
+        Move,
+        MoveList,
+        movegen::gen_type::All,
     },
-
+    config::{
+        INF,
+        MATE_SCORE,
+        MAX_SEARCH_PLIES,
+    },
     evaluation::evaluate,
+    movepicker::
+    MovePicker,
     thread_data::ThreadData,
 };
 
 pub fn iterative_deepening(td: &mut ThreadData, target_depth: u8) -> (Option<Move>, i16) {
     debug_assert!(target_depth <= MAX_SEARCH_PLIES);
 
-    let root_board = td.pos.board().clone();
+    let root_board = td.board.clone();
 
     let mut moves = MoveList::new();
     root_board.generate_moves::<All>(|mv| moves.push_move(mv));

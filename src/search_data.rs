@@ -1,13 +1,12 @@
-use std::sync::atomic::{AtomicBool, AtomicU64};
-use milo_core::Board;
+use std::sync::atomic::AtomicU64;
+use crate::chess::Board;
 use crate::time_management::TimeManager;
-use crate::thread_data::Position;
 
 #[derive(Debug)]
 pub struct SearchData {
     pub nodes: AtomicU64,
 
-    pub root_pos: Position,
+    pub board: Board,
     pub time_manager: TimeManager,
     
     // Search options
@@ -17,14 +16,14 @@ pub struct SearchData {
 
 impl SearchData {
     pub fn new(
-        root_pos: Position,
+        board: Board,
         print_uci_info: bool,
         time_manager: TimeManager,
         do_nmp: bool,
     ) -> Self {
         Self {
             nodes: AtomicU64::new(0),
-            root_pos,
+            board,
             print_uci_info,
             time_manager,
             do_nmp,

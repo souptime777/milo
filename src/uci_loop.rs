@@ -1,6 +1,6 @@
 
-use milo_core::uci::*;
-use milo_core::*;
+use crate::uci::*;
+use crate::config::*;
 use std::io::{self, BufRead};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -8,12 +8,13 @@ use std::sync::atomic::AtomicBool;
 use crate::{
     search::iterative_deepening,
     search_data::SearchData,
-    thread_data::{ThreadData, Position},
-    time_management::TimeManager, 
+    thread_data::{ThreadData},
+    time_management::TimeManager,
+    chess::Board,
 };
 
 pub fn uci_loop() -> io::Result<()> {
-    let mut pos = Position::new(Board::default());
+    let mut pos = Board;
 
     let stdin = io::stdin();
     for line in stdin.lock().lines() {
